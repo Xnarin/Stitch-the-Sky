@@ -203,7 +203,7 @@
       <div class="topbar">
         <div class="brand">
           <h1>STITCH THE SKY</h1>
-          <span>Stage 1: Night Skyline · Waves → High-Altitude Wire Glide → 2.5D Bridge → Boss</span>
+          <span>v2.1 · Stage 1: Night Skyline (Wave 1→2 → 활강 & 2.5D 브릿지 → 보스전)</span>
         </div>
         <div class="actions">
           <button id="btn-fullscreen" class="btn" type="button">전체화면 (Fullscreen)</button>
@@ -281,19 +281,23 @@
         }
       }
 
+      const buildVersion = "stage1-v21";
       const buildUrl = "Build";
-      const loaderUrl = buildUrl + "/WebGLBuild.loader.js";
+      const loaderUrl = buildUrl + "/WebGLBuild.loader.js?v=" + buildVersion;
       const config = {
         arguments: [],
-        dataUrl: buildUrl + "/WebGLBuild.data.gz",
-        frameworkUrl: buildUrl + "/WebGLBuild.framework.js.gz",
-        codeUrl: buildUrl + "/WebGLBuild.wasm.gz",
+        dataUrl: buildUrl + "/WebGLBuild.data.gz?v=" + buildVersion,
+        frameworkUrl: buildUrl + "/WebGLBuild.framework.js.gz?v=" + buildVersion,
+        codeUrl: buildUrl + "/WebGLBuild.wasm.gz?v=" + buildVersion,
         streamingAssetsUrl: "StreamingAssets",
         fullscreenElementID: "unity-fullscreen-container",
         companyName: "Xnarin",
         productName: "Stitch the Sky",
-        productVersion: "2.0.0",
+        productVersion: "2.1.0",
         showBanner: unityShowBanner,
+        cacheControl: function () {
+          return "no-store";
+        },
       };
 
       const script = document.createElement("script");
