@@ -309,6 +309,7 @@ namespace MagicalGirl2D
             // Reset all strands cleanly before each active channel draws its assigned strands
             for (int i = 0; i < _strands.Length; i++)
             {
+                if (_strands[i] == null) continue;
                 _strands[i].enabled = false;
                 _strands[i].loop = false;
                 if (_strands[i].positionCount != curveSegments) _strands[i].positionCount = curveSegments;

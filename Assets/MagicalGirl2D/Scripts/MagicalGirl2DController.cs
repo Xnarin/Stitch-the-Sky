@@ -251,11 +251,47 @@ namespace MagicalGirl2D
         private float _portraitMoodTimer;
         private float _silkGauge = 35f; // Starts with 35% charge so players see the Silk Gauge right away!
         private bool _isUltimateActive;
+        private bool _inputLocked;
         private MagicalGirl2DBgm _bgm;
         private MagicalGirl2DHud _hud;
 
+        public bool IsInputLocked { get => _inputLocked; set => _inputLocked = value; }
+
         public event System.Action<Vector3, float, int> OnUltimateStrikeWorld; // (origin, radius, damage) for Boss hook!
         public event System.Action OnPlayerDefeated; // Hooked by Stage1Director for Game Over / Retry modal!
+
+        public void HealPlayer(int amount)
+        {
+            if (_currentHp <= 0) return;
+            int prev = _currentHp;
+            _currentHp = Mathf.Clamp(_currentHp + Mathf.Max(1, amount), 1, MaxHp);
+            int gained = _currentHp - prev;
+            SetPortraitMood("SmileHappy", 1.1f);
+            ShowStatus(gained > 0 ? $"★ 마력 회복 물약! HP +{gained} 회복! ({_currentHp}/{MaxHp})" : "★ HP가 이미 가득 찼습니다! (+실 게이지 25%)");
+            if (gained == 0) AddSilkGauge(25f);
+        }
+
+        public void PlayVictoryCelebrationPose()
+        {
+            _inputLocked = true;
+            if (_isSwinging || _isShootingWire) StopWireSwing(false);
+            if (_isZipping) FinishWireZip(false);
+            ReleaseHeldPuppet();
+            if (_wireRenderer != null) _wireRenderer.CancelActiveWire();
+            _rb.linearVelocity = new Vector2(0f, Mathf.Max(0f, _rb.linearVelocity.y * 0.2f));
+            _anim.SetTrigger(HashVictory);
+            SetPortraitMood("WinkLeft", 4.0f);
+            if (_vfx != null)
+            {
+                Vector3 c = transform.position + Vector3.up * 0.62f;
+                _vfx.SpawnMagicCircle(c, new Color(1f, 0.88f, 0.34f, 1f), 2.8f, 0.65f, 180f, transform);
+                _vfx.SpawnShockwaveRing(c, new Color(0.45f, 0.96f, 1f, 1f), 3.4f, 0.42f);
+            }
+            if (_actionTrails != null)
+            {
+                _actionTrails.PulseRibbon(1.8f, new Color(1f, 0.86f, 0.32f, 1f));
+            }
+        }
 
         public bool IsShootingWire => _isShootingWire;
         public bool IsSwinging => _isSwinging;
@@ -559,7 +595,7 @@ namespace MagicalGirl2D
 
             bool runHeld = kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
 
-            if (_isBusy)
+            if (_isBusy || _inputLocked)
             {
                 SyncAnimatorBasicParams(0f, false);
                 return;
@@ -2162,43 +2198,44 @@ namespace MagicalGirl2D
             _anim.SetTrigger(HashWirePull);
             SetPortraitMood("SparkleStar", 1.5f);
 
-            // BEAT 1: Time-Freeze Cut-In + All-Screen Golden Silk Web Binding!
+            // BEAT 1: Cosmic Sky Dimming + Time-Freeze Cut-In + Giant Cat's-Cradle Silk Lattice!
             Time.timeScale = 0.14f;
             if (_bgm != null) _bgm.SetSlowMoDuck(true);
             if (_audio != null)
             {
-                _audio.PlayRicochetEnter();
+                _audio.PlayUltimateClimax();
                 _audio.PlayLightPull();
             }
             if (_hud != null)
             {
+                _hud.SetUltimateOverlay(0.95f);
                 _hud.TriggerCutIn(
                     "STITCH THE SKY!!",
-                    "인형술사 오의 · 천공의 실결계",
+                    "인형술사 오의 · 천공의 진(眞) 실결계",
                     portraitAfterSparkle ?? portraitAfterDefault,
                     new Color(1.0f, 0.84f, 0.28f, 1f),
-                    1.05f
+                    1.15f
                 );
             }
 
             Vector3 heroCenter = transform.position + new Vector3(0f, 0.62f, 0f);
-            EnemyAttackProjectile.DeflectNear(heroCenter, 26f);
+            EnemyAttackProjectile.DeflectNear(heroCenter, 30f);
 
             if (_vfx != null)
             {
-                _vfx.SpawnMagicCircle(heroCenter, new Color(1.0f, 0.84f, 0.30f, 1f), 3.1f, 0.60f, 220f, transform);
-                _vfx.SpawnShockwaveRing(heroCenter, new Color(1.0f, 0.56f, 0.94f, 1f), 4.6f, 0.38f);
+                _vfx.SpawnMagicCircle(heroCenter, new Color(1.0f, 0.84f, 0.30f, 1f), 3.4f, 0.65f, 220f, transform);
+                _vfx.SpawnShockwaveRing(heroCenter, new Color(1.0f, 0.56f, 0.94f, 1f), 5.2f, 0.42f);
+                _vfx.SpawnShockwaveRing(heroCenter, new Color(0.45f, 0.96f, 1f, 1f), 3.8f, 0.34f);
             }
             if (_actionTrails != null)
             {
-                _actionTrails.PulseRibbon(1.25f, new Color(1.0f, 0.84f, 0.28f, 1f));
+                _actionTrails.PulseRibbon(1.45f, new Color(1.0f, 0.84f, 0.28f, 1f));
             }
-            TriggerCameraPunch(Vector2.up, -1.25f, 0.38f);
+            TriggerCameraPunch(Vector2.up, -1.65f, 0.48f);
 
-            // Collect ALL alive enemies within 18m and bind them with glowing Golden Finale Silk Threads!
+            // Collect ALL alive enemies within 20m and weave a Giant Cat's-Cradle Sky Silk Web!
             _allDummies = FindObjectsByType<WireDummyTarget>();
             var targets = new System.Collections.Generic.List<WireDummyTarget>();
-            var webLines = new System.Collections.Generic.List<LineRenderer>();
             var webRoot = new GameObject("PuppeteerFinaleSilkWeb");
 
             Shader sh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
@@ -2213,14 +2250,36 @@ namespace MagicalGirl2D
             webMat.EnableKeyword("_ALPHAPREMULTIPLY_OFF");
             webMat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
 
+            // Giant Sky-Spanning Cat's-Cradle Golden/Cyan/Magenta Silk Rafters across the viewport!
+            for (int r = 0; r < 6; r++)
+            {
+                var rGo = new GameObject($"SkyCradleStrand_{r}");
+                rGo.transform.SetParent(webRoot.transform, false);
+                var lr = rGo.AddComponent<LineRenderer>();
+                lr.useWorldSpace = true;
+                lr.sharedMaterial = webMat;
+                lr.alignment = LineAlignment.TransformZ;
+                lr.sortingOrder = 24;
+                lr.positionCount = 2;
+                lr.startWidth = 0.052f;
+                lr.endWidth = 0.052f;
+                Color rc = (r % 3 == 0) ? new Color(1f, 0.86f, 0.32f, 0.92f)
+                         : (r % 3 == 1 ? new Color(1f, 0.44f, 0.90f, 0.88f) : new Color(0.45f, 0.96f, 1f, 0.88f));
+                lr.startColor = rc;
+                lr.endColor = rc;
+                float yA = heroCenter.y + Mathf.Lerp(-3.8f, 5.2f, r / 5f);
+                float yB = heroCenter.y + Mathf.Lerp(5.4f, -3.4f, r / 5f);
+                lr.SetPosition(0, new Vector3(heroCenter.x - 13f, yA, -0.07f));
+                lr.SetPosition(1, new Vector3(heroCenter.x + 13f, yB, -0.07f));
+            }
+
             foreach (var d in _allDummies)
             {
                 if (d == null || !d.IsAlive) continue;
-                if (Vector2.Distance(heroCenter, d.AttachCenterWorld) > 18.5f) continue;
+                if (Vector2.Distance(heroCenter, d.AttachCenterWorld) > 20.0f) continue;
                 targets.Add(d);
                 d.OnWireBindStart();
 
-                // Twin golden + magenta silk strands anchoring from hero -> enemy!
                 for (int s = 0; s < 2; s++)
                 {
                     var go = new GameObject($"FinaleSilk_{targets.Count}_{s}");
@@ -2231,15 +2290,15 @@ namespace MagicalGirl2D
                     lr.alignment = LineAlignment.TransformZ;
                     lr.sortingOrder = 25;
                     lr.positionCount = 12;
-                    lr.startWidth = s == 0 ? 0.085f : 0.048f;
-                    lr.endWidth = s == 0 ? 0.055f : 0.032f;
+                    lr.startWidth = s == 0 ? 0.095f : 0.052f;
+                    lr.endWidth = s == 0 ? 0.060f : 0.036f;
                     Color c = s == 0 ? new Color(1.0f, 0.88f, 0.34f, 0.98f) : new Color(1.0f, 0.48f, 0.92f, 0.95f);
                     lr.startColor = c;
                     lr.endColor = c;
 
                     Vector3 start = heroCenter;
                     Vector3 end = d.AttachCenterWorld;
-                    Vector3 mid = (start + end) * 0.5f + new Vector3(0f, s == 0 ? 0.65f : -0.55f, 0f);
+                    Vector3 mid = (start + end) * 0.5f + new Vector3(0f, s == 0 ? 0.72f : -0.60f, 0f);
                     for (int k = 0; k < 12; k++)
                     {
                         float t = k / 11f;
@@ -2248,22 +2307,25 @@ namespace MagicalGirl2D
                         pt.z = -0.07f;
                         lr.SetPosition(k, pt);
                     }
-                    webLines.Add(lr);
                 }
             }
 
-            // Dramatic tension hold while silk web binds the sky!
-            yield return new WaitForSecondsRealtime(0.40f);
+            // Dramatic tension hold while Cat's-Cradle web locks the sky!
+            yield return new WaitForSecondsRealtime(0.46f);
 
-            // BEAT 2: Staggered Multi-Angle Space-Cut Execution across EVERY bound enemy!
+            // BEAT 2: 2-Wave Multi-Angle Razor Space-Cut Barrage across the entire skyline!
             _anim.SetTrigger(HashAttack);
+            if (_actionTrails != null)
+            {
+                // Grand full-sky X-slashes framing the hero!
+                _actionTrails.SpawnSpaceCut(heroCenter + new Vector3(0f, 0.8f, 0f), 19f, 15.0f, new Color(1f, 0.88f, 0.34f, 1f), 0.38f, 0.26f);
+                _actionTrails.SpawnSpaceCut(heroCenter + new Vector3(0f, 0.8f, 0f), -21f, 15.0f, new Color(1f, 0.44f, 0.92f, 1f), 0.38f, 0.26f);
+            }
             if (targets.Count == 0 && _actionTrails != null)
             {
-                // Even in open air, slice a glorious grand X-cross across the skyline!
-                Vector3 center = heroCenter + new Vector3(_facingRight ? 3.2f : -3.2f, 0.4f, 0f);
-                _actionTrails.SpawnSpaceCut(center, 24f, 6.8f, new Color(1f, 0.86f, 0.30f, 1f), 0.34f, 0.24f);
-                _actionTrails.SpawnSpaceCut(center, -24f, 6.8f, new Color(1f, 0.48f, 0.92f, 1f), 0.34f, 0.24f);
-                if (_vfx != null) _vfx.SpawnImpactStar(center, new Color(1f, 0.84f, 0.30f, 1f), 2.8f, 0.28f);
+                Vector3 center = heroCenter + new Vector3(_facingRight ? 3.2f : -3.2f, 0.6f, 0f);
+                _actionTrails.SpawnSpaceCut(center, 36f, 8.2f, new Color(0.45f, 0.96f, 1f, 1f), 0.36f, 0.24f);
+                if (_vfx != null) _vfx.SpawnImpactStar(center, new Color(1f, 0.84f, 0.30f, 1f), 3.0f, 0.30f);
                 if (_audio != null) _audio.PlaySlashSwing(2);
             }
             else
@@ -2277,25 +2339,27 @@ namespace MagicalGirl2D
                     if (_vfx != null)
                     {
                         _vfx.SpawnSlashArc(tc - new Vector3(0.4f, 0f, 0f), (i % 2 == 0), 2, true);
-                        _vfx.SpawnImpactStar(tc, new Color(1.0f, 0.84f, 0.30f, 1f), 2.6f, 0.26f);
+                        _vfx.SpawnImpactStar(tc, new Color(1.0f, 0.84f, 0.30f, 1f), 2.8f, 0.28f);
                     }
                     if (_actionTrails != null)
                     {
-                        _actionTrails.SpawnSpaceCut(tc, 28f, 5.2f, new Color(1.0f, 0.86f, 0.32f, 1f), 0.34f, 0.22f);
-                        _actionTrails.SpawnSpaceCut(tc, -32f, 5.2f, new Color(1.0f, 0.44f, 0.92f, 1f), 0.34f, 0.22f);
+                        _actionTrails.SpawnSpaceCut(tc, 28f, 6.2f, new Color(1.0f, 0.86f, 0.32f, 1f), 0.36f, 0.24f);
+                        _actionTrails.SpawnSpaceCut(tc, -32f, 6.2f, new Color(1.0f, 0.44f, 0.92f, 1f), 0.36f, 0.24f);
+                        _actionTrails.SpawnSpaceCut(tc, 0f, 5.4f, new Color(0.45f, 0.96f, 1f, 1f), 0.32f, 0.18f);
                     }
-                    yield return new WaitForSecondsRealtime(0.065f);
+                    yield return new WaitForSecondsRealtime(0.06f);
                 }
             }
 
-            yield return new WaitForSecondsRealtime(0.16f);
+            yield return new WaitForSecondsRealtime(0.18f);
 
-            // BEAT 3: GRAND SILK SHATTER DETONATION!
+            // BEAT 3: ANIME WHITE-GOLD IMPACT FLASH + GRAND SILK SHATTER DETONATION!
             Destroy(webRoot);
+            if (_hud != null) _hud.SetUltimateOverlay(0f, whiteFlashAlpha: 0.78f);
             Time.timeScale = 1.0f;
             if (_bgm != null) _bgm.SetSlowMoDuck(false);
             if (_audio != null) _audio.PlayPuppetCrash();
-            TriggerCameraPunch(Vector2.down, -1.55f, 0.60f);
+            TriggerCameraPunch(Vector2.down, -1.75f, 0.68f);
 
             int kills = 0;
             foreach (var d in targets)
@@ -2304,20 +2368,19 @@ namespace MagicalGirl2D
                 d.OnWireBindRelease();
                 Vector2 dir = ((Vector2)(d.AttachCenterWorld - heroCenter)).normalized;
                 if (dir.sqrMagnitude < 0.01f) dir = Vector2.right;
-                bool defeated = d.OnWireSlashHit(dir, isFinisher: true, damage: 7);
+                bool defeated = d.OnWireSlashHit(dir, isFinisher: true, damage: 9);
                 if (defeated) { kills++; _totalShatters++; }
                 RegisterComboHit();
                 RegisterComboHit();
             }
 
-            // Notify Boss (Phase 4) if present!
-            OnUltimateStrikeWorld?.Invoke(heroCenter, 19.0f, 10);
+            // Notify Boss if present!
+            OnUltimateStrikeWorld?.Invoke(heroCenter, 22.0f, 11);
 
-            // Refresh aerial mobility cleanly after Ultimate!
             _airDashesRemaining = maxAirDashes;
             _airComboUsedInChain = 0;
             _rb.gravityScale = savedGrav;
-            _rb.linearVelocity = new Vector2(savedVel.x * 0.4f, 3.2f);
+            _rb.linearVelocity = new Vector2(savedVel.x * 0.4f, 3.4f);
             _isBusy = false;
             _isUltimateActive = false;
 

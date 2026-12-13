@@ -1,16 +1,17 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
 namespace MagicalGirl2D
 {
     /// <summary>
-    /// Phase 4 Complete Stage 1 Loop Director ("Stitch the Sky — Stage 1: Night Skyline")!
-    /// Orchestrates the full playable loop seamlessly:
-    ///   1. Wave 1 (Zone 1 Rooftop Arena, X = -32..+30)
-    ///   2. Wave 2 (Zone 1 Masked Elites)
-    ///   3. Skyline Wire Gauntlet ("고군분투" High-Altitude Chasm + 2.5D Neon Skybridge, X = 31..104)
-    ///   4. Grand Boss Fight (Zone 3 Helipad, X = 104..144 — NIGHTMARE MARIONETTE LORD)
-    ///   5. Stage Clear / Game Over Rank Result Modal with 1-Click Retry!
+    /// Complete Stage 1 Loop Director ("Stitch the Sky — Stage 1: Night Skyline")!
+    ///   0. Title Screen ("STITCH THE SKY" + START GAME + CONTROLS over live night skyline!)
+    ///   1. Wave 1 & Wave 2 (Zone 1 Rooftop Arena)
+    ///   2. Skyline Wire Gauntlet ("고군분투" High-Altitude Chasm + 2.5D Neon Skybridge + 2 Healing Potions!)
+    ///   3. Boss Fight ("NIGHTMARE MARIONETTE EMPRESS" — 6 patterns!)
+    ///   4. 3.2-Second Cinematic Boss Victory Sequence (slow-mo bursts + Hero Victory Pose + Fanfare!)
+    ///   5. Stage Clear / Game Over Ornate Pixel Rank Modal with 1-Click Retry!
     /// </summary>
     public class Stage1Director : MonoBehaviour
     {
@@ -18,12 +19,14 @@ namespace MagicalGirl2D
 
         public enum StagePhase
         {
+            Title = -1,
             Wave1 = 0,
             Wave2 = 1,
             SkylineGauntlet = 2,
             BossFight = 3,
-            StageClear = 4,
-            StageFailed = 5
+            VictorySequence = 4,
+            StageClear = 5,
+            StageFailed = 6
         }
 
         [Header("Stage 1 Layout Coordinates")]
@@ -31,9 +34,9 @@ namespace MagicalGirl2D
         public float zone1BarrierX = 30.8f;
         public float bossTriggerX = 106.5f;
         public float bossEntranceBarrierX = 104.2f;
-        public Vector3 bossSpawnPos = new Vector3(128.0f, 8.8f, 0f);
+        public Vector3 bossSpawnPos = new Vector3(128.0f, 9.0f, 0f);
 
-        private StagePhase _phase = StagePhase.Wave1;
+        private StagePhase _phase = StagePhase.Title;
         private MagicalGirl2DController _player;
         private MagicalGirl2DCamera _cam;
         private MagicalGirl2DHud _hud;
@@ -46,6 +49,7 @@ namespace MagicalGirl2D
         private readonly List<WireDummyTarget> _wave1Enemies = new List<WireDummyTarget>();
         private readonly List<WireDummyTarget> _wave2Enemies = new List<WireDummyTarget>();
         private readonly List<WireDummyTarget> _gauntletEnemies = new List<WireDummyTarget>();
+        private readonly List<HealingPotionPickup> _potions = new List<HealingPotionPickup>();
 
         private float _stageElapsedSec;
         private bool _initialized;
@@ -86,12 +90,11 @@ namespace MagicalGirl2D
                 _player.OnPlayerDefeated += HandlePlayerDefeated;
             }
 
-            // Build removable glowing Neon Stage Barriers!
             _zone1BarrierObj = CreateStageBarrier("Stage1_Zone1GateBarrier", zone1BarrierX, 5.5f, new Color(1.0f, 0.36f, 0.82f));
             _bossEntranceBarrierObj = CreateStageBarrier("Stage1_BossArenaBarrier", bossEntranceBarrierX, 8.5f, new Color(1.0f, 0.20f, 0.36f));
             _bossEntranceBarrierObj.SetActive(false);
 
-            // Categorize scene enemies into Wave 1 (Zone 1 first 4), Wave 2 (Zone 1 remaining 4), and Gauntlet (X > 32)!
+            // Categorize scene enemies cleanly Left -> Right!
             var allDummies = FindObjectsByType<WireDummyTarget>(FindObjectsSortMode.None);
             var zone1Light = new List<WireDummyTarget>();
             var zone1Heavy = new List<WireDummyTarget>();
@@ -99,10 +102,7 @@ namespace MagicalGirl2D
             foreach (var d in allDummies)
             {
                 if (d == null || d.GetComponent<NightmareBoss>() != null) continue;
-                if (d.transform.position.x > 32f)
-                {
-                    _gauntletEnemies.Add(d);
-                }
+                if (d.transform.position.x > 32f) _gauntletEnemies.Add(d);
                 else
                 {
                     if (d.IsHeavy) zone1Heavy.Add(d);
@@ -110,13 +110,9 @@ namespace MagicalGirl2D
                 }
             }
 
-            // Sort Zone 1 enemies cleanly Left -> Right so waves flow naturally toward the right exit gate!
             zone1Light.Sort((a, b) => a.transform.position.x.CompareTo(b.transform.position.x));
             zone1Heavy.Sort((a, b) => a.transform.position.x.CompareTo(b.transform.position.x));
 
-            // Wave 1 (3 enemies right near the starting rooftop): 2 Light Wisps + 1 Heavy Mask
-            // Wave 2 (3 enemies toward the right half): 2 Light Wisps + 1 Heavy Mask
-            // (Any extra Zone 1 dummies stay inactive so waves are brisk, readable, and never hide behind you!)
             for (int i = 0; i < zone1Light.Count; i++)
             {
                 if (i < 2) _wave1Enemies.Add(zone1Light[i]);
@@ -125,10 +121,14 @@ namespace MagicalGirl2D
             }
             for (int i = 0; i < zone1Heavy.Count; i++)
             {
-                if (i == 1) _wave1Enemies.Add(zone1Heavy[i]);      // X = -7.4 (right ahead of player!)
-                else if (i == 2 || i == 3) _wave2Enemies.Add(zone1Heavy[i]); // X = +3.8 & +15.0 (right side!)
-                else zone1Heavy[i].gameObject.SetActive(false);    // Hide far-behind X=-16.5 heavy so player never hunts backward!
+                if (i == 1) _wave1Enemies.Add(zone1Heavy[i]);
+                else if (i == 2 || i == 3) _wave2Enemies.Add(zone1Heavy[i]);
+                else zone1Heavy[i].gameObject.SetActive(false);
             }
+
+            // Spawn 2 Pixel-Art Magical Healing Potions along Phase 2 & Pre-Boss!
+            SpawnHealingPotion("HealingPotion_Skybridge25D", new Vector3(65.0f, 5.45f, 0f));
+            SpawnHealingPotion("HealingPotion_PreBossHelipad", new Vector3(109.2f, 6.05f, 0f));
 
             // Ensure Boss object exists on Zone 3 Grand Helipad!
             _boss = FindAnyObjectByType<NightmareBoss>(FindObjectsInactive.Include);
@@ -149,7 +149,41 @@ namespace MagicalGirl2D
             _boss.OnBossDefeated -= HandleBossDefeated;
             _boss.OnBossDefeated += HandleBossDefeated;
 
-            BeginStageFromWave1();
+            EnterTitleScreenPhase();
+        }
+
+        private void SpawnHealingPotion(string potionName, Vector3 pos)
+        {
+            var go = new GameObject(potionName);
+            go.transform.position = pos;
+            var p = go.AddComponent<HealingPotionPickup>();
+            p.healAmount = 2;
+            _potions.Add(p);
+        }
+
+        public void EnterTitleScreenPhase()
+        {
+            _phase = StagePhase.Title;
+            if (_player != null)
+            {
+                _player.ResetForStageRetry(stageStartPos);
+                _player.IsInputLocked = true;
+            }
+            if (_cam != null) _cam.SetBounds(-21.5f, 28.0f, 1.65f, 11.4f);
+            if (_bgm != null) _bgm.SetBossTrack(false);
+
+            // Calmly hide active enemies while Title Screen frames the nocturnal Tokyo skyline
+            SetEnemyGroupState(_wave1Enemies, active: false, allowRespawn: false);
+            SetEnemyGroupState(_wave2Enemies, active: false, allowRespawn: false);
+            SetEnemyGroupState(_gauntletEnemies, active: false, allowRespawn: true);
+
+            if (_hud != null)
+            {
+                _hud.HideResultScreen();
+                _hud.SetVictoryBanner(false);
+                _hud.SetNavigationArrow(0, "");
+                _hud.ShowTitleScreen(BeginStageFromWave1);
+            }
         }
 
         public void BeginStageFromWave1()
@@ -157,19 +191,27 @@ namespace MagicalGirl2D
             _stageElapsedSec = 0f;
             _phase = StagePhase.Wave1;
 
+            if (_player != null) _player.IsInputLocked = false;
             if (SkylineAbyssHazard.Instance != null) SkylineAbyssHazard.Instance.ResetStats();
             if (_boss != null) _boss.DeactivateAndReset();
-            if (_hud != null) _hud.HideResultScreen();
+            if (_hud != null)
+            {
+                _hud.HideTitleScreen();
+                _hud.HideResultScreen();
+                _hud.SetVictoryBanner(false);
+                _hud.SetNavigationArrow(0, "");
+            }
             if (_bgm != null) _bgm.SetBossTrack(false);
+            if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayTransform(true);
 
             EnemyAttackProjectile.ClearAll();
+            for (int i = 0; i < _potions.Count; i++)
+                if (_potions[i] != null) _potions[i].ResetPickup();
 
-            // Lock Zone 1 gate, unlock Boss entrance (allow camera to see up to X = 28 so gate is clearly visible!)
             if (_zone1BarrierObj != null) _zone1BarrierObj.SetActive(true);
             if (_bossEntranceBarrierObj != null) _bossEntranceBarrierObj.SetActive(false);
             if (_cam != null) _cam.SetBounds(-21.5f, 28.0f, 1.65f, 11.4f);
 
-            // Activate Wave 1 enemies (no respawn!), hide Wave 2 until Wave 1 clears!
             SetEnemyGroupState(_wave1Enemies, active: true, allowRespawn: false);
             SetEnemyGroupState(_wave2Enemies, active: false, allowRespawn: false);
             SetEnemyGroupState(_gauntletEnemies, active: true, allowRespawn: true);
@@ -178,15 +220,16 @@ namespace MagicalGirl2D
             UpdatePhaseHud(CountAlive(_wave1Enemies));
         }
 
-        /// <summary>
-        /// Clean helper for testing/jumping straight into the Boss Helipad Fight!
-        /// </summary>
         public void JumpToBossFightForShowcase()
         {
             if (!_initialized) InitializeStage();
+            if (_hud != null) _hud.HideTitleScreen();
+            if (_player != null) _player.IsInputLocked = false;
             if (_zone1BarrierObj != null) _zone1BarrierObj.SetActive(false);
             SetEnemyGroupState(_wave1Enemies, active: false, allowRespawn: false);
             SetEnemyGroupState(_wave2Enemies, active: false, allowRespawn: false);
+            for (int i = 0; i < _potions.Count; i++)
+                if (_potions[i] != null) _potions[i].ResetPickup();
             if (_player != null)
             {
                 _player.transform.position = new Vector3(114.0f, 5.45f, 0f);
@@ -198,17 +241,15 @@ namespace MagicalGirl2D
 
         private void Update()
         {
-            if (!_initialized || _phase == StagePhase.StageClear || _phase == StagePhase.StageFailed) return;
+            if (!_initialized || _phase == StagePhase.Title || _phase == StagePhase.VictorySequence
+                || _phase == StagePhase.StageClear || _phase == StagePhase.StageFailed) return;
 
             _stageElapsedSec += Time.deltaTime;
 
             if (_phase == StagePhase.Wave1)
             {
                 int alive = CountAlive(_wave1Enemies);
-                if (alive <= 0)
-                {
-                    EnterWave2Phase();
-                }
+                if (alive <= 0) EnterWave2Phase();
                 else
                 {
                     UpdatePhaseHud(alive);
@@ -218,10 +259,7 @@ namespace MagicalGirl2D
             else if (_phase == StagePhase.Wave2)
             {
                 int alive = CountAlive(_wave2Enemies);
-                if (alive <= 0)
-                {
-                    EnterSkylineGauntletPhase();
-                }
+                if (alive <= 0) EnterSkylineGauntletPhase();
                 else
                 {
                     UpdatePhaseHud(alive);
@@ -234,9 +272,7 @@ namespace MagicalGirl2D
                 {
                     float distLeft = Mathf.Max(0f, bossTriggerX - _player.transform.position.x);
                     if (_hud != null)
-                    {
                         _hud.SetNavigationArrow(+1, $"GO RIGHT ▶▶  ({distLeft:F0}m)", new Color(1f, 0.86f, 0.28f, 1f));
-                    }
                     if (_player.transform.position.x >= bossTriggerX)
                     {
                         if (_hud != null) _hud.SetNavigationArrow(0, "");
@@ -266,7 +302,6 @@ namespace MagicalGirl2D
                     nearestDx = dx;
                 }
             }
-            // Show directional pointer if nearest remaining enemy is > 8m off to the left or right!
             if (bestAbs > 8.0f && bestAbs < 200f)
             {
                 int dir = nearestDx >= 0f ? +1 : -1;
@@ -289,9 +324,7 @@ namespace MagicalGirl2D
             foreach (var d in _wave2Enemies)
             {
                 if (d != null && MagicalGirl2DVfx.Instance != null)
-                {
                     MagicalGirl2DVfx.Instance.SpawnShockwaveRing(d.AttachCenterWorld, new Color(1f, 0.36f, 0.84f, 1f), 2.1f, 0.28f);
-                }
             }
             UpdatePhaseHud(CountAlive(_wave2Enemies));
         }
@@ -304,9 +337,7 @@ namespace MagicalGirl2D
 
             if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlaySlingshot(true);
             if (MagicalGirl2DVfx.Instance != null)
-            {
                 MagicalGirl2DVfx.Instance.SpawnShockwaveRing(new Vector3(zone1BarrierX, 4.5f, 0f), new Color(0.45f, 0.96f, 1f, 1f), 4.2f, 0.40f);
-            }
             UpdatePhaseHud();
         }
 
@@ -324,7 +355,7 @@ namespace MagicalGirl2D
             {
                 _hud.TriggerCutIn(
                     "WARNING · BOSS!!",
-                    "NIGHTMARE MARIONETTE LORD 강림",
+                    "NIGHTMARE MARIONETTE EMPRESS 강림",
                     _player != null ? _player.ActivePortraitTexture : null,
                     new Color(1.0f, 0.24f, 0.40f, 1f),
                     1.05f
@@ -335,22 +366,73 @@ namespace MagicalGirl2D
 
         private void HandleBossDefeated()
         {
-            if (_phase == StagePhase.StageClear) return;
-            _phase = StagePhase.StageClear;
+            if (_phase == StagePhase.VictorySequence || _phase == StagePhase.StageClear) return;
+            _phase = StagePhase.VictorySequence;
+            StartCoroutine(BossVictorySequenceRoutine());
+        }
+
+        /// <summary>
+        /// 3.2-Second Cinematic Boss Victory Celebration!
+        /// Slow-mo multi-burst boss shatter -> Triumphant Victory Fanfare -> Hero Victory Pose & Star Shower -> Rank Modal!
+        /// </summary>
+        private IEnumerator BossVictorySequenceRoutine()
+        {
+            Vector3 bossPos = _boss != null ? _boss.transform.position : bossSpawnPos;
             if (_bgm != null) _bgm.SetBossTrack(false);
+
+            // Beat 1: Slow-mo dramatic final shatter bursts tearing across the Boss!
+            Time.timeScale = 0.22f;
+            if (_hud != null) _hud.SetUltimateOverlay(0.45f, whiteFlashAlpha: 0.65f);
+            if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayShatter(true);
+
+            for (int i = 0; i < 4; i++)
+            {
+                Vector3 off = new Vector3(Random.Range(-1.4f, 1.4f), Random.Range(-1.2f, 1.4f), 0f);
+                if (MagicalGirl2DVfx.Instance != null)
+                {
+                    MagicalGirl2DVfx.Instance.SpawnImpactStar(bossPos + off, new Color(1f, 0.86f, 0.30f, 1f), 3.2f, 0.32f);
+                    MagicalGirl2DVfx.Instance.SpawnShockwaveRing(bossPos + off, (i % 2 == 0) ? new Color(1f, 0.46f, 0.92f, 1f) : new Color(0.45f, 0.96f, 1f, 1f), 4.4f, 0.36f);
+                }
+                if (PuppeteerActionTrails.Instance != null)
+                {
+                    PuppeteerActionTrails.Instance.SpawnSpaceCut(bossPos + off, i * 42f - 50f, 7.2f, new Color(1f, 0.86f, 0.34f, 1f), 0.34f, 0.24f);
+                }
+                if (i == 2 && MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayPuppetCrash();
+                yield return new WaitForSecondsRealtime(0.22f);
+            }
+
+            // Beat 2: Return to crisp normal time + Triumphant Victory Fanfare + Hero Victory Pose!
+            Time.timeScale = 1.0f;
+            if (_hud != null)
+            {
+                _hud.SetUltimateOverlay(0f, whiteFlashAlpha: 0.45f);
+                _hud.SetVictoryBanner(true, "★ BOSS DEFEATED!! ★", "밤하늘의 악몽을 꿰매어 봉인했습니다!");
+            }
+            if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayVictoryFanfare();
+            if (_player != null) _player.PlayVictoryCelebrationPose();
+
+            // Golden-cyan celebratory star-ring shower around the Magical Girl!
+            for (int s = 0; s < 3; s++)
+            {
+                if (_player != null && MagicalGirl2DVfx.Instance != null)
+                {
+                    Vector3 hc = _player.transform.position + Vector3.up * 0.65f;
+                    MagicalGirl2DVfx.Instance.SpawnShockwaveRing(hc, (s % 2 == 0) ? new Color(1f, 0.88f, 0.34f, 1f) : new Color(0.45f, 0.96f, 1f, 1f), 2.8f + s * 0.9f, 0.42f);
+                }
+                yield return new WaitForSecondsRealtime(0.55f);
+            }
+
+            // Beat 3: Show Final Ornate Pixel-Art Rank Result Modal!
+            _phase = StagePhase.StageClear;
+            if (_hud != null) _hud.SetVictoryBanner(false);
 
             int falls = SkylineAbyssHazard.Instance != null ? SkylineAbyssHazard.Instance.TotalFalls : 0;
             int hpLeft = _player != null ? _player.CurrentHp : 5;
             int dodges = _player != null ? _player.PerfectDodgeCount : 0;
             float bestAir = _player != null ? _player.BestNoFloorAirTime : 0f;
 
-            // Compute Final Stage 1 Rank (C -> SSS)!
-            int score = 100;
-            score -= falls * 18;
-            score -= (5 - hpLeft) * 10;
-            score += dodges * 12;
-            score += Mathf.Min(25, Mathf.RoundToInt(bestAir * 2.5f));
-            if (_stageElapsedSec < 110f) score += 15;
+            int score = 100 - falls * 18 - (5 - hpLeft) * 10 + dodges * 12 + Mathf.Min(25, Mathf.RoundToInt(bestAir * 2.5f));
+            if (_stageElapsedSec < 120f) score += 15;
 
             string rank = score >= 120 ? "SSS"
                 : (score >= 102 ? "SS"
@@ -372,7 +454,7 @@ namespace MagicalGirl2D
 
         private void HandlePlayerDefeated()
         {
-            if (_phase == StagePhase.StageFailed || _phase == StagePhase.StageClear) return;
+            if (_phase == StagePhase.StageFailed || _phase == StagePhase.StageClear || _phase == StagePhase.VictorySequence) return;
             StagePhase reachedPhase = _phase;
             _phase = StagePhase.StageFailed;
             if (_bgm != null) _bgm.SetBossTrack(false);
@@ -383,15 +465,18 @@ namespace MagicalGirl2D
                 $"생존 시간: {_stageElapsedSec:F1}초  ·  심연 추락: {falls}회\n" +
                 "다시 도전해서 하늘을 꿰매세요!";
 
-            if (_hud != null)
-            {
-                _hud.ShowResultScreen(false, "FAIL", details, RetryStage);
-            }
+            if (_hud != null) _hud.ShowResultScreen(false, "FAIL", details, RetryStage);
         }
 
         private void RetryStage()
         {
-            if (_player != null) _player.ResetForStageRetry(stageStartPos);
+            StopAllCoroutines();
+            Time.timeScale = 1f;
+            if (_player != null)
+            {
+                _player.IsInputLocked = false;
+                _player.ResetForStageRetry(stageStartPos);
+            }
             BeginStageFromWave1();
         }
 
@@ -404,13 +489,13 @@ namespace MagicalGirl2D
                     _hud.SetObjective("WAVE 1/2 · NIGHTMARE VANGUARD", $"남은 적 {remaining}체 처치 시 다음 웨이브! · [J] 베기 / [U] 실 포획→투척", new Color(0.45f, 0.94f, 1f, 1f));
                     break;
                 case StagePhase.Wave2:
-                    _hud.SetObjective("WAVE 2/2 · MASKED ELITES", $"남은 적 {remaining}체 모두 처치하면 오른쪽 활강 맵 개방! · [R] 필살기", new Color(1.0f, 0.56f, 0.94f, 1f));
+                    _hud.SetObjective("WAVE 2/2 · MASKED ELITES", $"남은 적 {remaining}체 처치 시 활강 맵 개방! · 게이지 100% 시 [R] 필살기", new Color(1.0f, 0.56f, 0.94f, 1f));
                     break;
                 case StagePhase.SkylineGauntlet:
-                    _hud.SetObjective("SKYLINE OPEN!! ▶▶ 오른쪽으로 와이어 활강!", "바닥 심연 추락 시 -1 HP · 2.5D 네온 브릿지를 넘어 보스전으로!", new Color(1.0f, 0.86f, 0.30f, 1f));
+                    _hud.SetObjective("SKYLINE OPEN!! ▶▶ 오른쪽 고층 활강!", "2.5D 브릿지·보스 앞 회복 물약(+2 HP) 획득! · 심연 추락 시 -1 HP", new Color(1.0f, 0.86f, 0.30f, 1f));
                     break;
                 case StagePhase.BossFight:
-                    _hud.SetObjective("BOSS · NIGHTMARE MARIONETTE LORD", "실드 시 경량 적 포획→투척으로 실드 파괴!", new Color(1.0f, 0.26f, 0.44f, 1f));
+                    _hud.SetObjective("BOSS · NIGHTMARE MARIONETTE EMPRESS", "실드 시 경량 적 포획→투척으로 실드 파괴!", new Color(1f, 0.26f, 0.44f, 1f));
                     break;
             }
         }
@@ -435,9 +520,7 @@ namespace MagicalGirl2D
         {
             int c = 0;
             for (int i = 0; i < group.Count; i++)
-            {
                 if (group[i] != null && group[i].gameObject.activeInHierarchy && group[i].IsAlive) c++;
-            }
             return c;
         }
 

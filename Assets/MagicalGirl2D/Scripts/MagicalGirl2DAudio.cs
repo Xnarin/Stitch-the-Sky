@@ -60,6 +60,9 @@ namespace MagicalGirl2D
         private AudioClip _clipProjectileDeflect;
         private AudioClip _clipPuppetThrow;
         private AudioClip _clipPuppetCrash;
+        private AudioClip _clipHealPotion;
+        private AudioClip _clipUltimateClimax;
+        private AudioClip _clipVictoryFanfare;
 
         private float _tensionTargetVol;
         private float _tensionTargetPitch = 0.88f;
@@ -215,6 +218,9 @@ namespace MagicalGirl2D
         public void PlayProjectileDeflect() => PlayVoice(_clipProjectileDeflect, 0.92f, 1.04f);
         public void PlayPuppetThrow() => PlayVoice(_clipPuppetThrow, 0.98f, 1.0f);
         public void PlayPuppetCrash() => PlayVoice(_clipPuppetCrash, 1.0f, 1.0f, ignoreBulletTimePitch: true);
+        public void PlayHealPotion() => PlayVoice(_clipHealPotion, 0.92f, 1.0f, ignoreBulletTimePitch: true);
+        public void PlayUltimateClimax() => PlayVoice(_clipUltimateClimax, 1.0f, 1.0f, ignoreBulletTimePitch: true);
+        public void PlayVictoryFanfare() => PlayVoice(_clipVictoryFanfare, 0.96f, 1.0f, ignoreBulletTimePitch: true);
 
         private void PlayVoice(AudioClip clip, float volumeScale, float basePitch, bool ignoreBulletTimePitch = false)
         {
@@ -566,6 +572,49 @@ namespace MagicalGirl2D
                     AddFmBell(l, r, 0.015f + i * 0.032f, 0.50f, chord[i], 2.756f, 2.1f, 0.28f, 8.5f, pan);
                 }
             }, reverbMix: 0.38f);
+
+            // 30. Healing Potion Chime (bright sparkling heart-crystal recovery arpeggio!)
+            _clipHealPotion = BuildStereoClip("SFX_HealPotion", 0.52f, (l, r, n) =>
+            {
+                float[] notes = { 783.99f, 987.77f, 1174.66f, 1567.98f, 2093.0f };
+                for (int i = 0; i < notes.Length; i++)
+                {
+                    float pan = Mathf.Lerp(-0.38f, 0.38f, i / (float)(notes.Length - 1));
+                    AddFmBell(l, r, i * 0.042f, 0.36f, notes[i], 2.0f, 1.1f, 0.26f, 10f, pan);
+                    AddKarplusPluck(l, r, i * 0.042f, 0.30f, notes[i] * 0.5f, 0.995f, 0.20f, -pan);
+                }
+            }, reverbMix: 0.38f);
+
+            // 31. Puppeteer Ultimate Climax ("STITCH THE SKY!!" — cosmic time-stop sub + grand harp flourish + razor slash!)
+            _clipUltimateClimax = BuildStereoClip("SFX_UltimateClimax", 0.88f, (l, r, n) =>
+            {
+                AddSubPunch(l, r, 0f, 0.52f, 240f, 34f, 0.96f, 5.2f, drive: 2.3f);
+                AddFilteredNoiseSweep(l, r, 0f, 0.45f, 5400f, 340f, 2.6f, 0.54f, 0.01f, 8f, bandPass: true);
+                float[] harp = { 587.33f, 880f, 1174.66f, 1318.5f, 1760f, 2349.3f };
+                for (int i = 0; i < harp.Length; i++)
+                {
+                    float pan = Mathf.Lerp(-0.48f, 0.48f, i / (float)(harp.Length - 1));
+                    AddKarplusPluck(l, r, i * 0.028f, 0.55f, harp[i], 0.997f, 0.34f, pan);
+                    AddFmBell(l, r, 0.06f + i * 0.032f, 0.55f, harp[i] * 1.5f, 2.756f, 1.8f, 0.22f, 7.5f, -pan);
+                }
+            }, reverbMix: 0.44f);
+
+            // 32. Boss Victory Fanfare (triumphant radiant magical-girl stage clear chord progression!)
+            _clipVictoryFanfare = BuildStereoClip("SFX_VictoryFanfare", 1.65f, (l, r, n) =>
+            {
+                // Ascending triumphant cadence: C5 -> E5 -> G5 -> B5 -> C6 -> D6 -> E6 -> G6!
+                float[] melody = { 523.25f, 659.25f, 783.99f, 987.77f, 1046.5f, 1174.66f, 1318.5f, 1567.98f };
+                float[] times  = { 0.00f,   0.10f,   0.20f,   0.30f,   0.42f,   0.56f,   0.70f,   0.86f };
+                for (int i = 0; i < melody.Length; i++)
+                {
+                    float pan = Mathf.Lerp(-0.42f, 0.42f, i / (float)(melody.Length - 1));
+                    bool finalNote = (i >= melody.Length - 2);
+                    AddKarplusPluck(l, r, times[i], finalNote ? 0.80f : 0.42f, melody[i], 0.997f, finalNote ? 0.34f : 0.26f, pan);
+                    AddFmBell(l, r, times[i] + 0.01f, finalNote ? 0.82f : 0.40f, melody[i] * 2f, 2.0f, 1.2f, finalNote ? 0.26f : 0.18f, finalNote ? 4.2f : 8.5f, -pan);
+                }
+                // Warm triumph bass root C3 + G3 under final chord
+                AddSubPunch(l, r, 0.84f, 0.72f, 130.81f, 130.81f, 0.45f, 3.2f, drive: 1.3f);
+            }, reverbMix: 0.42f);
         }
 
         // ======================================================================
