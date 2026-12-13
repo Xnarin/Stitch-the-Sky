@@ -110,16 +110,24 @@ namespace MagicalGirl2D
                 }
             }
 
-            // Wave 1: 3 Light Wisps + 1 Heavy Mask
+            // Sort Zone 1 enemies cleanly Left -> Right so waves flow naturally toward the right exit gate!
+            zone1Light.Sort((a, b) => a.transform.position.x.CompareTo(b.transform.position.x));
+            zone1Heavy.Sort((a, b) => a.transform.position.x.CompareTo(b.transform.position.x));
+
+            // Wave 1 (3 enemies right near the starting rooftop): 2 Light Wisps + 1 Heavy Mask
+            // Wave 2 (3 enemies toward the right half): 2 Light Wisps + 1 Heavy Mask
+            // (Any extra Zone 1 dummies stay inactive so waves are brisk, readable, and never hide behind you!)
             for (int i = 0; i < zone1Light.Count; i++)
             {
-                if (i < 3) _wave1Enemies.Add(zone1Light[i]);
-                else _wave2Enemies.Add(zone1Light[i]);
+                if (i < 2) _wave1Enemies.Add(zone1Light[i]);
+                else if (i < 4) _wave2Enemies.Add(zone1Light[i]);
+                else zone1Light[i].gameObject.SetActive(false);
             }
             for (int i = 0; i < zone1Heavy.Count; i++)
             {
-                if (i < 1) _wave1Enemies.Add(zone1Heavy[i]);
-                else _wave2Enemies.Add(zone1Heavy[i]);
+                if (i == 1) _wave1Enemies.Add(zone1Heavy[i]);      // X = -7.4 (right ahead of player!)
+                else if (i == 2 || i == 3) _wave2Enemies.Add(zone1Heavy[i]); // X = +3.8 & +15.0 (right side!)
+                else zone1Heavy[i].gameObject.SetActive(false);    // Hide far-behind X=-16.5 heavy so player never hunts backward!
             }
 
             // Ensure Boss object exists on Zone 3 Grand Helipad!
@@ -156,10 +164,10 @@ namespace MagicalGirl2D
 
             EnemyAttackProjectile.ClearAll();
 
-            // Lock Zone 1 gate, unlock Boss entrance
+            // Lock Zone 1 gate, unlock Boss entrance (allow camera to see up to X = 28 so gate is clearly visible!)
             if (_zone1BarrierObj != null) _zone1BarrierObj.SetActive(true);
             if (_bossEntranceBarrierObj != null) _bossEntranceBarrierObj.SetActive(false);
-            if (_cam != null) _cam.SetBounds(-21.5f, 22.0f, 1.65f, 11.4f);
+            if (_cam != null) _cam.SetBounds(-21.5f, 28.0f, 1.65f, 11.4f);
 
             // Activate Wave 1 enemies (no respawn!), hide Wave 2 until Wave 1 clears!
             SetEnemyGroupState(_wave1Enemies, active: true, allowRespawn: false);
@@ -167,7 +175,7 @@ namespace MagicalGirl2D
             SetEnemyGroupState(_gauntletEnemies, active: true, allowRespawn: true);
 
             if (_player != null) _player.RefreshCachedSceneRefs();
-            UpdatePhaseHud();
+            UpdatePhaseHud(CountAlive(_wave1Enemies));
         }
 
         /// <summary>
@@ -204,6 +212,7 @@ namespace MagicalGirl2D
                 else
                 {
                     UpdatePhaseHud(alive);
+                    UpdateOffscreenEnemyPointer(_wave1Enemies, alive);
                 }
             }
             else if (_phase == StagePhase.Wave2)
@@ -216,14 +225,57 @@ namespace MagicalGirl2D
                 else
                 {
                     UpdatePhaseHud(alive);
+                    UpdateOffscreenEnemyPointer(_wave2Enemies, alive);
                 }
             }
             else if (_phase == StagePhase.SkylineGauntlet)
             {
-                if (_player != null && _player.transform.position.x >= bossTriggerX)
+                if (_player != null)
                 {
-                    EnterBossFightPhase();
+                    float distLeft = Mathf.Max(0f, bossTriggerX - _player.transform.position.x);
+                    if (_hud != null)
+                    {
+                        _hud.SetNavigationArrow(+1, $"GO RIGHT ▶▶  ({distLeft:F0}m)", new Color(1f, 0.86f, 0.28f, 1f));
+                    }
+                    if (_player.transform.position.x >= bossTriggerX)
+                    {
+                        if (_hud != null) _hud.SetNavigationArrow(0, "");
+                        EnterBossFightPhase();
+                    }
                 }
+            }
+            else if (_hud != null)
+            {
+                _hud.SetNavigationArrow(0, "");
+            }
+        }
+
+        private void UpdateOffscreenEnemyPointer(List<WireDummyTarget> group, int aliveCount)
+        {
+            if (_hud == null || _player == null) return;
+            float px = _player.transform.position.x;
+            float nearestDx = 0f;
+            float bestAbs = float.MaxValue;
+            foreach (var d in group)
+            {
+                if (d == null || !d.gameObject.activeInHierarchy || !d.IsAlive) continue;
+                float dx = d.transform.position.x - px;
+                if (Mathf.Abs(dx) < bestAbs)
+                {
+                    bestAbs = Mathf.Abs(dx);
+                    nearestDx = dx;
+                }
+            }
+            // Show directional pointer if nearest remaining enemy is > 8m off to the left or right!
+            if (bestAbs > 8.0f && bestAbs < 200f)
+            {
+                int dir = nearestDx >= 0f ? +1 : -1;
+                string txt = dir > 0 ? $"남은 적 {aliveCount}체 ▶▶" : $"◀◀ 남은 적 {aliveCount}체";
+                _hud.SetNavigationArrow(dir, txt, new Color(1f, 0.45f, 0.86f, 1f));
+            }
+            else
+            {
+                _hud.SetNavigationArrow(0, "");
             }
         }
 
@@ -349,13 +401,13 @@ namespace MagicalGirl2D
             switch (_phase)
             {
                 case StagePhase.Wave1:
-                    _hud.SetObjective("WAVE 1/2 · NIGHTMARE VANGUARD", $"남은 적: {remaining}체 · [J] 베기 / [U] 실 포획→투척!", new Color(0.45f, 0.94f, 1f, 1f));
+                    _hud.SetObjective("WAVE 1/2 · NIGHTMARE VANGUARD", $"남은 적 {remaining}체 처치 시 다음 웨이브! · [J] 베기 / [U] 실 포획→투척", new Color(0.45f, 0.94f, 1f, 1f));
                     break;
                 case StagePhase.Wave2:
-                    _hud.SetObjective("WAVE 2/2 · MASKED ELITES", $"남은 적: {remaining}체 · 게이지 100% 시 [R] 필살기!", new Color(1.0f, 0.56f, 0.94f, 1f));
+                    _hud.SetObjective("WAVE 2/2 · MASKED ELITES", $"남은 적 {remaining}체 모두 처치하면 오른쪽 활강 맵 개방! · [R] 필살기", new Color(1.0f, 0.56f, 0.94f, 1f));
                     break;
                 case StagePhase.SkylineGauntlet:
-                    _hud.SetObjective("SKYLINE OPEN!! → 오른쪽 고층 활강!", "바닥 심연 추락 시 -1 HP · 2.5D 네온 브릿지를 넘어 보스전으로!", new Color(1.0f, 0.86f, 0.30f, 1f));
+                    _hud.SetObjective("SKYLINE OPEN!! ▶▶ 오른쪽으로 와이어 활강!", "바닥 심연 추락 시 -1 HP · 2.5D 네온 브릿지를 넘어 보스전으로!", new Color(1.0f, 0.86f, 0.30f, 1f));
                     break;
                 case StagePhase.BossFight:
                     _hud.SetObjective("BOSS · NIGHTMARE MARIONETTE LORD", "실드 시 경량 적 포획→투척으로 실드 파괴!", new Color(1.0f, 0.26f, 0.44f, 1f));

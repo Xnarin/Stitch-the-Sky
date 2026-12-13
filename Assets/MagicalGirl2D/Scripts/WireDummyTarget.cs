@@ -145,12 +145,19 @@ namespace MagicalGirl2D
             maxHp = hp > 0 ? hp : (weight == WeightClass.Heavy ? 8 : 4);
             _currentHp = maxHp;
             _hpDrain01 = 1f;
+            _isAlive = true;
+            _isThrownPuppet = false;
+            _isBound = false;
+            _velocity = Vector3.zero;
+            if (_sr != null) { _sr.enabled = true; _sr.color = _baseColor; }
             patrolAmplitude = patrolAmp;
             patrolSpeed = patrolSpd;
             enableCombatAI = enableAI;
             allowRespawn = respawn;
             initialAttackDelay = firstAttackDelay;
             attackCooldown = (weight == WeightClass.Heavy) ? 2.95f : 2.25f;
+            _aiCooldownTimer = Mathf.Max(0.65f, firstAttackDelay);
+            UpdateHpPips();
         }
 
         public void SetAnimationSprites(Sprite[] idle, Sprite[] telegraph, Sprite[] hurt)

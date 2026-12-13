@@ -171,11 +171,15 @@ namespace MagicalGirl2D
                 light.range = 12f;
             }
 
-            // 6. HIGH-ALTITUDE SWING ANCHORS across Zone 2A, 2B, 2C & Zone 3 Boss Arena!
+            // 6. HIGH-ALTITUDE SWING ANCHORS across Zone 1 Launch -> Zone 2A, 2B, 2C & Zone 3 Boss Arena!
+            // Also place a crisp elevated Launch Deck right at the chasm brink (X = 28.5, Y = 3.0) so swinging into Zone 2 is effortless!
+            CreateSolidRooftopDeck(extRoot.transform, "SkylineLaunch_Deck", new Vector2(28.5f, 3.0f), 6.0f, 4.2f, 1.2f, deckMat, neonCyanMat);
+
             var anchorsRoot = new GameObject("SkylineSwingAnchors");
             anchorsRoot.transform.SetParent(extRoot.transform, false);
             Vector3[] anchorPositions = {
-                // Zone 2A Chasm (X = 32..58)
+                // Zone 1 -> Zone 2A Bridge Anchor + Chasm (X = 30..58)
+                new Vector3(29.8f, 7.2f, 0f),
                 new Vector3(33.5f, 7.6f, 0f),
                 new Vector3(39.2f, 9.2f, 0f),
                 new Vector3(45.0f, 7.8f, 0f),

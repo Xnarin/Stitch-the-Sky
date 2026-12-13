@@ -47,6 +47,10 @@ namespace MagicalGirl2D
         private string _objectiveSub = "";
         private Color _objectiveAccent = new Color(0.45f, 0.94f, 1.0f, 1f);
 
+        private int _navArrowDir; // -1 = Left, +1 = Right, 0 = None
+        private string _navArrowLabel = "";
+        private Color _navArrowColor = new Color(1f, 0.86f, 0.28f, 1f);
+
         private bool _bossActive;
         private string _bossName = "NIGHTMARE MARIONETTE LORD";
         private float _bossHp01 = 1f;
@@ -119,6 +123,13 @@ namespace MagicalGirl2D
             _objectiveTitle = title ?? "";
             _objectiveSub = sub ?? "";
             _objectiveAccent = accent ?? new Color(0.45f, 0.94f, 1.0f, 1f);
+        }
+
+        public void SetNavigationArrow(int dirSign, string label, Color? accent = null)
+        {
+            _navArrowDir = dirSign;
+            _navArrowLabel = label ?? "";
+            _navArrowColor = accent ?? new Color(1f, 0.86f, 0.28f, 1f);
         }
 
         public void SetBossBar(bool active, string bossName, float hp01, bool shielded, bool staggered)
@@ -283,6 +294,12 @@ namespace MagicalGirl2D
             if (!string.IsNullOrEmpty(_objectiveTitle))
             {
                 DrawObjectiveBanner();
+            }
+
+            // 4B. Pulsing Edge Navigation Arrow (Points to off-screen remaining enemies OR unlocked Skyline Exit!)
+            if (_navArrowDir != 0 && !string.IsNullOrEmpty(_navArrowLabel))
+            {
+                DrawNavEdgeArrow();
             }
 
             // 5. Bottom-Center Boss HP Bar
@@ -451,6 +468,23 @@ namespace MagicalGirl2D
                 _centerStyle.normal.textColor = new Color(0.92f, 0.94f, 1f);
                 GUI.Label(new Rect(x + 8f, y + 25f, w - 16f, 20f), _objectiveSub, _centerStyle);
             }
+        }
+
+        private void DrawNavEdgeArrow()
+        {
+            float pulse = 0.68f + 0.32f * Mathf.Sin(Time.unscaledTime * 7.5f);
+            float bounce = Mathf.Sin(Time.unscaledTime * 7.5f) * 6f * _navArrowDir;
+            float w = 235f;
+            float h = 44f;
+            float y = Screen.height * 0.44f;
+            float x = _navArrowDir > 0 ? (Screen.width - w - 22f + bounce) : (22f + bounce);
+
+            Color border = new Color(_navArrowColor.r, _navArrowColor.g, _navArrowColor.b, pulse);
+            DrawPixelBox(new Rect(x, y, w, h), new Color(0.06f, 0.07f, 0.16f, 0.90f), border, 2f);
+            _centerStyle.fontSize = 14;
+            _centerStyle.fontStyle = FontStyle.Bold;
+            _centerStyle.normal.textColor = border;
+            GUI.Label(new Rect(x + 6f, y, w - 12f, h), _navArrowLabel, _centerStyle);
         }
 
         private void DrawBossHpBar()

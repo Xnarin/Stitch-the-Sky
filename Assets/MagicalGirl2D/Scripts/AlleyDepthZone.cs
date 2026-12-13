@@ -36,11 +36,9 @@ namespace MagicalGirl2D
 
         public bool IsDeepInside(Vector3 playerPos)
         {
-            if (autoShiftOnHorizontalEntry && playerPos.x >= minX && playerPos.x <= maxX && playerPos.y <= maxAllowedY)
-            {
-                return true;
-            }
-            return playerPos.z > (minZ + 0.45f) && playerPos.x >= (minX - 0.4f) && playerPos.x <= (maxX + 0.4f);
+            // Only lock X to alley walls when actually stepped deep into Z!
+            // Never trap the player horizontally on a 2.5D Skybridge at Z == 0!
+            return playerPos.z > (minZ + 0.65f) && playerPos.x >= (minX - 0.4f) && playerPos.x <= (maxX + 0.4f);
         }
 
         /// <summary>
