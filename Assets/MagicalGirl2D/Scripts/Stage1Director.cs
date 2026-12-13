@@ -181,6 +181,7 @@ namespace MagicalGirl2D
             {
                 _hud.HideResultScreen();
                 _hud.SetVictoryBanner(false);
+                _hud.SetDefeatOverlay(0f, false);
                 _hud.SetNavigationArrow(0, "");
                 _hud.ShowTitleScreen(BeginStageFromWave1);
             }
@@ -199,6 +200,7 @@ namespace MagicalGirl2D
                 _hud.HideTitleScreen();
                 _hud.HideResultScreen();
                 _hud.SetVictoryBanner(false);
+                _hud.SetDefeatOverlay(0f, false);
                 _hud.SetNavigationArrow(0, "");
             }
             if (_bgm != null) _bgm.SetBossTrack(false);
@@ -465,7 +467,11 @@ namespace MagicalGirl2D
                 $"생존 시간: {_stageElapsedSec:F1}초  ·  심연 추락: {falls}회\n" +
                 "다시 도전해서 하늘을 꿰매세요!";
 
-            if (_hud != null) _hud.ShowResultScreen(false, "FAIL", details, RetryStage);
+            if (_hud != null)
+            {
+                _hud.SetDefeatOverlay(0.42f, false);
+                _hud.ShowResultScreen(false, "FAIL", details, RetryStage);
+            }
         }
 
         private void RetryStage()

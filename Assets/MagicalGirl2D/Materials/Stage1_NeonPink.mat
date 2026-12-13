@@ -46,8 +46,8 @@ Material:
     - _Smoothness: 0.25
     - _TexelGrid: 128
     m_Colors:
-    - _BaseColor: {r: 1, g: 0.36, b: 0.82, a: 1}
-    - _EmissionColor: {r: 2.4, g: 0.45, b: 1.6, a: 1}
+    - _BaseColor: {r: 1, g: 0.36, b: 0.78, a: 1}
+    - _EmissionColor: {r: 2, g: 0.38, b: 1.35, a: 1}
     - _RimColor: {r: 0.45, g: 0.58, b: 0.95, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

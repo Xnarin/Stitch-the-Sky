@@ -84,18 +84,28 @@ namespace MagicalGirl2D
             _rescueCooldown = 0.85f;
             _totalFalls++;
 
-            // Deal -1 HP (go-gun-bun-tu fall penalty!)
-            _player.TakeDamage(fallDamage, 0f, fallPos + Vector3.down);
-
-            if (!_player.IsAlive) return;
-
-            // Silk-rescue vault back onto the nearest reached safe rooftop checkpoint!
             Vector3 safePos = rescueCheckpoints[Mathf.Clamp(_furthestCheckpointIdx, 0, rescueCheckpoints.Length - 1)];
             if (_player.transform.position.x < rescueCheckpoints[0].x)
             {
                 safePos = rescueCheckpoints[0];
             }
 
+            // If this abyss fall is lethal, silk-pull her limp to the rooftop edge first so her collapse plays visibly on-screen!
+            if (fallDamage >= _player.CurrentHp)
+            {
+                _player.transform.position = safePos + Vector3.up * 0.45f;
+                var prb = _player.GetComponent<Rigidbody2D>();
+                if (prb != null) prb.linearVelocity = Vector2.zero;
+                _player.TakeDamage(fallDamage, -1f, safePos + Vector3.up * 0.45f);
+                return;
+            }
+
+            // Deal -1 HP (go-gun-bun-tu fall penalty!)
+            _player.TakeDamage(fallDamage, 0f, fallPos + Vector3.down);
+
+            if (!_player.IsAlive) return;
+
+            // Silk-rescue vault back onto the nearest reached safe rooftop checkpoint!
             _player.RescueToSafeLedge(safePos);
             if (MagicalGirl2DVfx.Instance != null)
             {

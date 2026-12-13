@@ -86,8 +86,16 @@ namespace MagicalGirl2D
             if (_player != null) _player.OnUltimateStrikeWorld -= HandlePlayerUltimate;
         }
 
+        private void EnsureBossOverlays()
+        {
+            if (_pillarBeams != null && _pillarBeams.Length > 0 && _pillarBeams[0] != null) return;
+            if (_sr == null) _sr = GetComponent<SpriteRenderer>();
+            BuildBossOverlays();
+        }
+
         public void ActivateBoss(MagicalGirl2DController player, Vector3 spawnPos)
         {
+            EnsureBossOverlays();
             _player = player;
             if (_player != null)
             {
@@ -351,6 +359,7 @@ namespace MagicalGirl2D
         // PATTERN 3: Vertical Crimson Guillotine Light Pillars (forces aerial anchor combat!)
         private IEnumerator PatternGuillotinePillarsRoutine()
         {
+            EnsureBossOverlays();
             _isExecutingPattern = true;
             if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayEnemyTelegraph(true);
 
@@ -375,6 +384,7 @@ namespace MagicalGirl2D
                 for (int i = 0; i < count; i++)
                 {
                     var lr = _pillarBeams[i];
+                    if (lr == null) continue;
                     lr.enabled = true;
                     lr.SetPosition(0, new Vector3(xs[i], 5.1f, -0.06f));
                     lr.SetPosition(1, new Vector3(xs[i], 15.8f, -0.06f));
@@ -392,6 +402,7 @@ namespace MagicalGirl2D
             for (int i = 0; i < count; i++)
             {
                 var lr = _pillarBeams[i];
+                if (lr == null) continue;
                 lr.startWidth = 1.25f;
                 lr.endWidth = 1.05f;
                 lr.startColor = new Color(1f, 0.92f, 0.65f, 0.98f);

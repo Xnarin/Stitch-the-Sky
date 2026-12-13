@@ -243,6 +243,8 @@ namespace MagicalGirl2D
 
         // --- Visuals & HUD ---
         private float _currentVisualTilt;
+        private bool _isCollapsedDead;
+        private float _deathCollapseTilt;
         private bool _wasInAlleyDepth;
         private ViewAngle _savedStreetAngle = ViewAngle.Angle45;
         private string _statusMessage = "";
@@ -482,7 +484,7 @@ namespace MagicalGirl2D
             if (_dodgeVignetteAlpha > 0f) _dodgeVignetteAlpha = Mathf.Max(0f, _dodgeVignetteAlpha - Time.unscaledDeltaTime * 2.0f);
             if (_perfectDodgeCooldownTimer > 0f) _perfectDodgeCooldownTimer -= Time.unscaledDeltaTime;
             if (_evadeGraceTimer > 0f) _evadeGraceTimer -= Time.unscaledDeltaTime;
-            if (_invincibilityTimer > 0f)
+            if (_invincibilityTimer > 0f && !_isCollapsedDead)
             {
                 _invincibilityTimer -= Time.unscaledDeltaTime;
                 if (_sr != null && !_isBusy)
@@ -494,6 +496,12 @@ namespace MagicalGirl2D
                 {
                     _sr.color = Color.white;
                 }
+            }
+
+            if (_isCollapsedDead)
+            {
+                CheckGrounded();
+                return;
             }
 
             // Manage crisp unscaled Hitstop, Perfect Dodge Slow-Mo & Sanabi Ricochet Bullet-Time TimeScale!
@@ -1900,19 +1908,28 @@ namespace MagicalGirl2D
 
             if (_audio != null) _audio.PlayPlayerHurt();
             if (_vfx != null) _vfx.SpawnHitSparks(hitPos, new Vector2(knockbackDirX, 0.25f), true, false);
-            TriggerHitstop(0.055f);
             TriggerCameraPunch(new Vector2(knockbackDirX, 0.25f), -0.85f, 0.52f);
 
             if (_currentHp <= 0)
             {
+                _hitstopRemaining = 0f;
                 StartCoroutine(DoDownAndRespawnRoutine(knockbackDirX));
             }
             else
             {
+                TriggerHitstop(0.055f);
                 _invincibilityTimer = invincibilityDuration;
                 StartCoroutine(DoHurtRoutine(knockbackDirX));
             }
             return true;
+        }
+
+        public void TriggerDefeatForShowcase()
+        {
+            if (_isCollapsedDead) return;
+            _invincibilityTimer = 0f;
+            _currentHp = 1;
+            TakeDamage(1, _facingRight ? -1f : 1f, transform.position + Vector3.up * 0.55f);
         }
 
         /// <summary>
@@ -1950,28 +1967,128 @@ namespace MagicalGirl2D
             ShowStatus($"PERFECT DODGE!! (x{_perfectDodgeCount} · Slow-Mo + Dash & Combo Refreshed!)");
         }
 
+        /// <summary>
+        /// 3-Beat Cinematic Player Defeat & Collapse Sequence ("SILK SEVERED..."):
+        ///   Beat 1: Lethal slow-mo impact + 6 snapping magic silk strands bursting loose + knockback arc
+        ///   Beat 2: Crumpling onto the rooftop with dust ring + tilting smoothly into collapsed pose (frozen on final frame!)
+        ///   Beat 3: Somber "SILK SEVERED..." crimson pixel banner -> hands off to Stage1Director Retry modal!
+        /// </summary>
         private IEnumerator DoDownAndRespawnRoutine(float knockbackDirX)
         {
+            _isCollapsedDead = true;
             _isBusy = true;
+            _inputLocked = true;
             _isDashing = false;
             _isRicochetWindow = false;
+            _isUltimateActive = false;
             _perfectDodgeTimer = 0f;
-            Time.timeScale = 1f;
+            _hitstopRemaining = 0f;
+            _invincibilityTimer = 0f;
+
             if (_isSwinging || _isShootingWire) StopWireSwing(false);
             if (_isZipping) FinishWireZip(false);
             ReleaseHeldPuppet();
             if (_wireRenderer != null) _wireRenderer.CancelActiveWire();
             if (_vfx != null) _vfx.UpdateRicochetAimArrow(Vector3.zero, Vector2.right, false);
 
+            float kbDir = Mathf.Abs(knockbackDirX) > 0.05f ? Mathf.Sign(knockbackDirX) : (_facingRight ? -1f : 1f);
+            if (currentAngle == ViewAngle.Back || currentAngle == ViewAngle.Back45)
+            {
+                currentAngle = ViewAngle.Angle45;
+                ApplyActiveController(resetToIdle: false);
+            }
+
+            // BEAT 1: Lethal Impact Slow-Mo + Severed Magic Silk Burst + Melancholic Music-Box SFX!
+            Time.timeScale = 0.22f;
+            if (_bgm != null) _bgm.SetSlowMoDuck(true);
+            if (_audio != null) _audio.PlayPlayerDefeat();
+            if (_hud != null)
+            {
+                _hud.SetUltimateOverlay(0f, whiteFlashAlpha: 0.42f);
+                _hud.SetDefeatOverlay(0.32f, false);
+            }
+            _damageVignetteAlpha = 0.95f;
+            TriggerCameraPunch(new Vector2(kbDir, 0.35f), -1.35f, 0.65f);
+
+            Vector3 heroCenter = transform.position + Vector3.up * 0.58f;
+            if (_vfx != null)
+            {
+                _vfx.SpawnShockwaveRing(heroCenter, new Color(1.0f, 0.24f, 0.44f, 1f), 3.6f, 0.36f);
+                _vfx.SpawnShockwaveRing(heroCenter, new Color(0.55f, 0.92f, 1.0f, 0.9f), 2.4f, 0.28f);
+                _vfx.SpawnImpactStar(heroCenter, new Color(1.0f, 0.48f, 0.72f, 1f), 2.5f, 0.30f);
+            }
+            StartCoroutine(SpawnSeveredSilkBurstRoutine(heroCenter));
+
             _rb.gravityScale = groundGravity;
-            _rb.linearVelocity = new Vector2(knockbackDirX * 3.2f, 2.8f);
-            _anim.SetTrigger(HashDown);
-            SetPortraitMood("Sad", downDuration + 0.5f);
-            ShowStatus("HP 0 -> DOWN! 옥상에서 자동 회복 리스폰...");
+            _rb.linearVelocity = new Vector2(kbDir * 3.8f, 3.6f);
+            _deathCollapseTilt = -kbDir * 18f;
+            _anim.speed = 0.52f;
+            _anim.Play("Down", 0, 0f);
+            SetPortraitMood("Surprised", 0.55f);
+            if (_sr != null) _sr.color = new Color(1f, 0.62f, 0.68f, 1f);
+            ShowStatus("SILK SEVERED...");
 
-            yield return new WaitForSeconds(downDuration + 0.25f);
+            yield return new WaitForSecondsRealtime(0.46f);
 
-            // If Stage1Director is active, let it display the Stage Failed / Retry overlay instead of auto-respawning!
+            // BEAT 2: Crumple Down onto Rooftop & Collapse onto the Ground (Frozen on Final Collapsed Frame!)
+            Time.timeScale = 0.78f;
+            _anim.speed = 0.85f;
+            SetPortraitMood("Sad", 6.0f);
+            if (_sr != null) _sr.color = new Color(0.92f, 0.86f, 0.96f, 1f);
+
+            float fallElapsed = 0f;
+            bool landedCollapse = false;
+            while (fallElapsed < 0.72f)
+            {
+                fallElapsed += Time.unscaledDeltaTime;
+                if (_hud != null) _hud.SetDefeatOverlay(Mathf.Lerp(0.32f, 0.68f, fallElapsed / 0.72f), false);
+
+                if (!landedCollapse && _isGrounded && _rb.linearVelocity.y <= 0.15f && fallElapsed > 0.08f)
+                {
+                    landedCollapse = true;
+                    _rb.linearVelocity = new Vector2(_rb.linearVelocity.x * 0.28f, 0f);
+                    if (_audio != null) _audio.PlayLand(5.5f);
+                    if (_vfx != null)
+                    {
+                        _vfx.SpawnShockwaveRing(transform.position + Vector3.up * 0.12f, new Color(0.82f, 0.72f, 1.0f, 0.85f), 2.0f, 0.30f);
+                    }
+                    AddCameraShake(0.24f);
+                }
+
+                // Progressively slump into a lying/collapsed tilt once touching down!
+                float targetTilt = landedCollapse ? (-kbDir * 58f) : (-kbDir * 24f);
+                _deathCollapseTilt = Mathf.Lerp(_deathCollapseTilt, targetTilt, Time.unscaledDeltaTime * 7.5f);
+                if (landedCollapse)
+                {
+                    _rb.linearVelocity = new Vector2(Mathf.MoveTowards(_rb.linearVelocity.x, 0f, Time.unscaledDeltaTime * 5.5f), _rb.linearVelocity.y);
+                }
+                yield return null;
+            }
+
+            // Lock cleanly into her final collapsed pose on the rooftop!
+            Time.timeScale = 1.0f;
+            if (_bgm != null) _bgm.SetSlowMoDuck(false);
+            _rb.linearVelocity = new Vector2(0f, Mathf.Min(0f, _rb.linearVelocity.y));
+            _deathCollapseTilt = -kbDir * 60f;
+            _anim.Play("Down", 0, 0.96f);
+            _anim.speed = 0f;
+            if (_sr != null) _sr.color = new Color(0.76f, 0.72f, 0.88f, 1f);
+
+            // Soft fading magic-silk ember ring rising from her collapsed silhouette
+            if (_vfx != null)
+            {
+                _vfx.SpawnShockwaveRing(transform.position + Vector3.up * 0.24f, new Color(1.0f, 0.42f, 0.74f, 0.72f), 2.4f, 0.55f);
+            }
+
+            // BEAT 3: Somber "SILK SEVERED..." Banner lingering over collapsed hero before Retry Modal!
+            if (_hud != null)
+            {
+                _hud.SetDefeatOverlay(0.76f, true, "✦ SILK SEVERED... ✦", "마법의 실이 끊어져 쓰러졌습니다...");
+            }
+
+            yield return new WaitForSecondsRealtime(1.25f);
+
+            // If Stage1Director is active, keep her collapsed on the rooftop behind the Retry Modal!
             if (OnPlayerDefeated != null)
             {
                 EnemyAttackProjectile.ClearAll();
@@ -1979,8 +2096,14 @@ namespace MagicalGirl2D
                 yield break;
             }
 
-            // Clean seamless respawn on Launch Rooftop with full HP!
+            // Standalone Sandbox Fallback: seamless recovery on Launch Rooftop!
             EnemyAttackProjectile.ClearAll();
+            _isCollapsedDead = false;
+            _deathCollapseTilt = 0f;
+            _inputLocked = false;
+            _anim.speed = 1f;
+            if (_sr != null) _sr.color = Color.white;
+            if (_hud != null) _hud.SetDefeatOverlay(0f, false);
             transform.position = _spawnPos;
             _rb.linearVelocity = Vector2.zero;
             _currentHp = Mathf.Max(1, maxPlayerHp);
@@ -1994,6 +2117,86 @@ namespace MagicalGirl2D
             if (_audio != null) _audio.PlayTransform(true);
             ShowStatus("HP FULL RECOVERED! 전투 재개!");
             _isBusy = false;
+        }
+
+        private IEnumerator SpawnSeveredSilkBurstRoutine(Vector3 origin)
+        {
+            var root = new GameObject("SeveredSilkBurst");
+            Shader sh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (sh == null) sh = Shader.Find("Sprites/Default");
+            var mat = new Material(sh);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
+            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
+            if (mat.HasProperty("_SrcBlend")) mat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (mat.HasProperty("_DstBlend")) mat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            if (mat.HasProperty("_ZWrite")) mat.SetFloat("_ZWrite", 0f);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.EnableKeyword("_ALPHAPREMULTIPLY_OFF");
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+
+            const int strandCount = 6;
+            const int pts = 10;
+            var lines = new LineRenderer[strandCount];
+            var angles = new float[strandCount];
+            var lengths = new float[strandCount];
+            var baseColors = new Color[strandCount];
+
+            for (int i = 0; i < strandCount; i++)
+            {
+                var go = new GameObject($"SeveredStrand_{i}");
+                go.transform.SetParent(root.transform, false);
+                var lr = go.AddComponent<LineRenderer>();
+                lr.useWorldSpace = true;
+                lr.sharedMaterial = mat;
+                lr.alignment = LineAlignment.TransformZ;
+                lr.sortingOrder = 23;
+                lr.positionCount = pts;
+                lr.startWidth = 0.052f;
+                lr.endWidth = 0.014f;
+                angles[i] = (i * 60f + Random.Range(-18f, 18f)) * Mathf.Deg2Rad;
+                lengths[i] = Random.Range(2.1f, 3.6f);
+                baseColors[i] = (i % 3 == 0) ? new Color(1.0f, 0.34f, 0.62f, 1f)
+                              : (i % 3 == 1 ? new Color(0.45f, 0.94f, 1.0f, 1f) : new Color(1.0f, 0.86f, 0.42f, 1f));
+                lines[i] = lr;
+            }
+
+            float duration = 0.92f;
+            float elapsed = 0f;
+            while (elapsed < duration)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(elapsed / duration);
+                float alpha = 1f - u * u;
+
+                for (int i = 0; i < strandCount; i++)
+                {
+                    if (lines[i] == null) continue;
+                    Color c = baseColors[i];
+                    c.a = alpha * 0.95f;
+                    lines[i].startColor = c;
+                    lines[i].endColor = new Color(c.r, c.g, c.b, 0f);
+                    lines[i].startWidth = Mathf.Lerp(0.055f, 0.012f, u);
+
+                    float ang = angles[i];
+                    Vector2 dir = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang));
+                    Vector2 perp = new Vector2(-dir.y, dir.x);
+                    float driftOut = u * 1.45f;
+
+                    for (int k = 0; k < pts; k++)
+                    {
+                        float t = k / (float)(pts - 1);
+                        float dist = driftOut + t * lengths[i] * (0.45f + 0.55f * Mathf.Sin(u * Mathf.PI * 0.65f));
+                        float curl = Mathf.Sin(t * 9.5f - u * 10f + i) * (0.14f + u * 0.34f) * t;
+                        Vector3 p = origin + (Vector3)(dir * dist + perp * curl) + Vector3.down * (u * u * 1.25f);
+                        p.z = -0.06f;
+                        lines[i].SetPosition(k, p);
+                    }
+                }
+                yield return null;
+            }
+
+            Destroy(root);
+            Destroy(mat);
         }
 
         /// <summary>
@@ -2025,12 +2228,16 @@ namespace MagicalGirl2D
             ReleaseHeldPuppet();
             if (_wireRenderer != null) _wireRenderer.CancelActiveWire();
             Time.timeScale = 1f;
+            _isCollapsedDead = false;
+            _deathCollapseTilt = 0f;
+            _currentVisualTilt = 0f;
             _isBusy = false;
             _isUltimateActive = false;
             _isTransformingAnim = false;
             _isDashing = false;
             _isRicochetWindow = false;
             _perfectDodgeTimer = 0f;
+            _hitstopRemaining = 0f;
             _currentHp = Mathf.Max(1, maxPlayerHp);
             _silkGauge = 35f;
             _totalChainHits = 0;
@@ -2041,6 +2248,10 @@ namespace MagicalGirl2D
             _airDashesRemaining = maxAirDashes;
             _airComboUsedInChain = 0;
             _invincibilityTimer = 0.8f;
+            if (_sr != null) _sr.color = Color.white;
+            if (_anim != null) _anim.speed = 1f;
+            if (_bgm != null) _bgm.SetSlowMoDuck(false);
+            if (_hud != null) _hud.SetDefeatOverlay(0f, false);
             transform.position = startPos;
             _rb.gravityScale = groundGravity;
             _rb.linearVelocity = Vector2.zero;
@@ -2177,14 +2388,13 @@ namespace MagicalGirl2D
             _isUltimateActive = true;
             _isBusy = true;
             _silkGauge = 0f;
-            _invincibilityTimer = Mathf.Max(_invincibilityTimer, 1.85f);
+            _invincibilityTimer = Mathf.Max(_invincibilityTimer, 2.15f);
 
             if (_isSwinging || _isShootingWire) StopWireSwing(false);
             if (_isZipping) FinishWireZip(false);
             ReleaseHeldPuppet();
             if (_wireRenderer != null) _wireRenderer.CancelActiveWire();
 
-            // Auto-transform if triggered in Normal form!
             if (!_isTransformed)
             {
                 _isTransformed = true;
@@ -2193,13 +2403,16 @@ namespace MagicalGirl2D
 
             Vector2 savedVel = _rb.linearVelocity;
             float savedGrav = _rb.gravityScale;
-            _rb.linearVelocity = new Vector2(savedVel.x * 0.15f, 0f);
+            _rb.linearVelocity = new Vector2(savedVel.x * 0.10f, 0f);
             _rb.gravityScale = 0f;
             _anim.SetTrigger(HashWirePull);
-            SetPortraitMood("SparkleStar", 1.5f);
+            SetPortraitMood("SparkleStar", 1.8f);
 
-            // BEAT 1: Cosmic Sky Dimming + Time-Freeze Cut-In + Giant Cat's-Cradle Silk Lattice!
-            Time.timeScale = 0.14f;
+            // ==================================================================
+            // BEAT 1: COSMIC DOMAIN + GIANT ADDITIVE CELESTIAL CLOCKWORK MANDALA
+            //         + FULL-WIDTH ILLUSTRATED ANIME CUT-IN SPLASH!
+            // ==================================================================
+            Time.timeScale = 0.12f;
             if (_bgm != null) _bgm.SetSlowMoDuck(true);
             if (_audio != null)
             {
@@ -2208,124 +2421,163 @@ namespace MagicalGirl2D
             }
             if (_hud != null)
             {
-                _hud.SetUltimateOverlay(0.95f);
-                _hud.TriggerCutIn(
-                    "STITCH THE SKY!!",
-                    "인형술사 오의 · 천공의 진(眞) 실결계",
-                    portraitAfterSparkle ?? portraitAfterDefault,
-                    new Color(1.0f, 0.84f, 0.28f, 1f),
-                    1.15f
-                );
+                _hud.SetUltimateOverlay(0.92f, whiteFlashAlpha: 0.30f);
+                _hud.TriggerUltimateSplash("STITCH THE SKY!!", "인형술사 오의 · 천공의 진(眞) 실결계", 1.15f);
             }
 
-            Vector3 heroCenter = transform.position + new Vector3(0f, 0.62f, 0f);
-            EnemyAttackProjectile.DeflectNear(heroCenter, 30f);
+            Vector3 heroCenter = transform.position + new Vector3(0f, 0.65f, 0f);
+            EnemyAttackProjectile.DeflectNear(heroCenter, 32f);
+            TriggerCameraPunch(Vector2.up, -1.85f, 0.45f);
+
+            var finaleRoot = new GameObject("PuppeteerFinale_GrandVfx");
+
+            // TRUE ADDITIVE SHADER (pure luminous URP Bloom — NEVER opaque flat sticks!)
+            Shader addSh = Shader.Find("MagicalGirl2D/PixelVfxAdditiveURP");
+            if (addSh == null) addSh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (addSh == null) addSh = Shader.Find("Sprites/Default");
+
+            var silkMat = new Material(addSh);
+            if (silkMat.HasProperty("_BaseColor")) silkMat.SetColor("_BaseColor", Color.white);
+            if (silkMat.HasProperty("_Color")) silkMat.SetColor("_Color", Color.white);
+            if (silkMat.HasProperty("_Surface")) silkMat.SetFloat("_Surface", 1f);
+            if (silkMat.HasProperty("_SrcBlend")) silkMat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (silkMat.HasProperty("_DstBlend")) silkMat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.One);
+            if (silkMat.HasProperty("_ZWrite")) silkMat.SetFloat("_ZWrite", 0f);
+            silkMat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 20;
+
+            // Giant Blooming Celestial Clockwork Mandala behind the Magical Girl!
+            Texture2D mandalaTex = Resources.Load<Texture2D>("VFX/vfx_ultimate_mandala_hd");
+            Transform outerMandalaTf = null;
+            Transform innerMandalaTf = null;
+            SpriteRenderer outerMandalaSr = null;
+            SpriteRenderer innerMandalaSr = null;
+            if (mandalaTex != null)
+            {
+                Sprite mSp = Sprite.Create(mandalaTex, new Rect(0, 0, mandalaTex.width, mandalaTex.height), new Vector2(0.5f, 0.5f), 100f);
+
+                var m1 = new GameObject("GrandCelestialMandala_Outer");
+                m1.transform.SetParent(finaleRoot.transform, false);
+                m1.transform.position = new Vector3(heroCenter.x, heroCenter.y + 0.35f, 0.15f);
+                outerMandalaTf = m1.transform;
+                outerMandalaSr = m1.AddComponent<SpriteRenderer>();
+                outerMandalaSr.sprite = mSp;
+                outerMandalaSr.sharedMaterial = silkMat;
+                outerMandalaSr.sortingOrder = 16;
+                outerMandalaSr.color = new Color(1.0f, 0.90f, 0.52f, 0.95f);
+
+                var m2 = new GameObject("GrandCelestialMandala_Inner");
+                m2.transform.SetParent(finaleRoot.transform, false);
+                m2.transform.position = new Vector3(heroCenter.x, heroCenter.y + 0.35f, 0.10f);
+                innerMandalaTf = m2.transform;
+                innerMandalaSr = m2.AddComponent<SpriteRenderer>();
+                innerMandalaSr.sprite = mSp;
+                innerMandalaSr.sharedMaterial = silkMat;
+                innerMandalaSr.sortingOrder = 17;
+                innerMandalaSr.color = new Color(0.48f, 0.96f, 1.0f, 0.85f);
+            }
 
             if (_vfx != null)
             {
-                _vfx.SpawnMagicCircle(heroCenter, new Color(1.0f, 0.84f, 0.30f, 1f), 3.4f, 0.65f, 220f, transform);
-                _vfx.SpawnShockwaveRing(heroCenter, new Color(1.0f, 0.56f, 0.94f, 1f), 5.2f, 0.42f);
-                _vfx.SpawnShockwaveRing(heroCenter, new Color(0.45f, 0.96f, 1f, 1f), 3.8f, 0.34f);
+                _vfx.SpawnShockwaveRing(heroCenter, new Color(1.0f, 0.88f, 0.34f, 1f), 6.2f, 0.45f);
+                _vfx.SpawnShockwaveRing(heroCenter, new Color(0.45f, 0.96f, 1f, 1f), 4.6f, 0.36f);
             }
             if (_actionTrails != null)
-            {
-                _actionTrails.PulseRibbon(1.45f, new Color(1.0f, 0.84f, 0.28f, 1f));
-            }
-            TriggerCameraPunch(Vector2.up, -1.65f, 0.48f);
+                _actionTrails.PulseRibbon(1.55f, new Color(1.0f, 0.88f, 0.34f, 1f));
 
-            // Collect ALL alive enemies within 20m and weave a Giant Cat's-Cradle Sky Silk Web!
+            // Collect alive enemies within 22m & prepare animated geometric Star-Loom silk threads!
             _allDummies = FindObjectsByType<WireDummyTarget>();
             var targets = new System.Collections.Generic.List<WireDummyTarget>();
-            var webRoot = new GameObject("PuppeteerFinaleSilkWeb");
-
-            Shader sh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
-            if (sh == null) sh = Shader.Find("Sprites/Default");
-            var webMat = new Material(sh);
-            if (webMat.HasProperty("_BaseColor")) webMat.SetColor("_BaseColor", Color.white);
-            if (webMat.HasProperty("_Surface")) webMat.SetFloat("_Surface", 1f);
-            if (webMat.HasProperty("_SrcBlend")) webMat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
-            if (webMat.HasProperty("_DstBlend")) webMat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-            if (webMat.HasProperty("_ZWrite")) webMat.SetFloat("_ZWrite", 0f);
-            webMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            webMat.EnableKeyword("_ALPHAPREMULTIPLY_OFF");
-            webMat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
-
-            // Giant Sky-Spanning Cat's-Cradle Golden/Cyan/Magenta Silk Rafters across the viewport!
-            for (int r = 0; r < 6; r++)
-            {
-                var rGo = new GameObject($"SkyCradleStrand_{r}");
-                rGo.transform.SetParent(webRoot.transform, false);
-                var lr = rGo.AddComponent<LineRenderer>();
-                lr.useWorldSpace = true;
-                lr.sharedMaterial = webMat;
-                lr.alignment = LineAlignment.TransformZ;
-                lr.sortingOrder = 24;
-                lr.positionCount = 2;
-                lr.startWidth = 0.052f;
-                lr.endWidth = 0.052f;
-                Color rc = (r % 3 == 0) ? new Color(1f, 0.86f, 0.32f, 0.92f)
-                         : (r % 3 == 1 ? new Color(1f, 0.44f, 0.90f, 0.88f) : new Color(0.45f, 0.96f, 1f, 0.88f));
-                lr.startColor = rc;
-                lr.endColor = rc;
-                float yA = heroCenter.y + Mathf.Lerp(-3.8f, 5.2f, r / 5f);
-                float yB = heroCenter.y + Mathf.Lerp(5.4f, -3.4f, r / 5f);
-                lr.SetPosition(0, new Vector3(heroCenter.x - 13f, yA, -0.07f));
-                lr.SetPosition(1, new Vector3(heroCenter.x + 13f, yB, -0.07f));
-            }
-
             foreach (var d in _allDummies)
             {
                 if (d == null || !d.IsAlive) continue;
-                if (Vector2.Distance(heroCenter, d.AttachCenterWorld) > 20.0f) continue;
+                if (Vector2.Distance(heroCenter, d.AttachCenterWorld) > 22.0f) continue;
                 targets.Add(d);
                 d.OnWireBindStart();
-
-                for (int s = 0; s < 2; s++)
-                {
-                    var go = new GameObject($"FinaleSilk_{targets.Count}_{s}");
-                    go.transform.SetParent(webRoot.transform, false);
-                    var lr = go.AddComponent<LineRenderer>();
-                    lr.useWorldSpace = true;
-                    lr.sharedMaterial = webMat;
-                    lr.alignment = LineAlignment.TransformZ;
-                    lr.sortingOrder = 25;
-                    lr.positionCount = 12;
-                    lr.startWidth = s == 0 ? 0.095f : 0.052f;
-                    lr.endWidth = s == 0 ? 0.060f : 0.036f;
-                    Color c = s == 0 ? new Color(1.0f, 0.88f, 0.34f, 0.98f) : new Color(1.0f, 0.48f, 0.92f, 0.95f);
-                    lr.startColor = c;
-                    lr.endColor = c;
-
-                    Vector3 start = heroCenter;
-                    Vector3 end = d.AttachCenterWorld;
-                    Vector3 mid = (start + end) * 0.5f + new Vector3(0f, s == 0 ? 0.72f : -0.60f, 0f);
-                    for (int k = 0; k < 12; k++)
-                    {
-                        float t = k / 11f;
-                        float omt = 1f - t;
-                        Vector3 pt = omt * omt * start + 2f * omt * t * mid + t * t * end;
-                        pt.z = -0.07f;
-                        lr.SetPosition(k, pt);
-                    }
-                }
             }
 
-            // Dramatic tension hold while Cat's-Cradle web locks the sky!
-            yield return new WaitForSecondsRealtime(0.46f);
+            // Build 16 razor-thin luminous additive Celestial Star-Loom threads (core + soft outer bloom halo!)
+            var strandLrs = new System.Collections.Generic.List<(LineRenderer core, LineRenderer glow, Vector3 a, Vector3 b, float delay)>();
+            const int loomCount = 12;
+            for (int i = 0; i < loomCount; i++)
+            {
+                float angA = (i / (float)loomCount) * Mathf.PI * 2f + 0.22f;
+                float angB = angA + Mathf.PI * (0.72f + (i % 2) * 0.24f);
+                Vector3 ptA = heroCenter + new Vector3(Mathf.Cos(angA) * 14.5f, Mathf.Sin(angA) * 8.5f, -0.06f);
+                Vector3 ptB = heroCenter + new Vector3(Mathf.Cos(angB) * 14.5f, Mathf.Sin(angB) * 8.5f, -0.06f);
+                Color col = (i % 3 == 0) ? new Color(1.0f, 0.88f, 0.38f, 1f)
+                          : (i % 3 == 1 ? new Color(0.45f, 0.96f, 1.0f, 1f) : new Color(1.0f, 0.46f, 0.92f, 1f));
+                var pair = CreateAdditiveSilkPair(finaleRoot.transform, $"StarLoom_{i}", silkMat, col, 0.024f, 0.078f);
+                strandLrs.Add((pair.core, pair.glow, ptA, ptB, 0.06f + i * 0.032f));
+            }
+            // Also shoot razor-sharp twin binding threads directly from Hero into every locked Enemy!
+            for (int i = 0; i < targets.Count; i++)
+            {
+                Vector3 tc = targets[i].AttachCenterWorld;
+                tc.z = -0.06f;
+                var pair = CreateAdditiveSilkPair(finaleRoot.transform, $"TargetBind_{i}", silkMat, new Color(1.0f, 0.90f, 0.42f, 1f), 0.032f, 0.095f);
+                strandLrs.Add((pair.core, pair.glow, new Vector3(heroCenter.x, heroCenter.y, -0.06f), tc, 0.22f + i * 0.04f));
+            }
 
-            // BEAT 2: 2-Wave Multi-Angle Razor Space-Cut Barrage across the entire skyline!
+            // ==================================================================
+            // BEAT 2: ANIMATED MANDALA BLOOM + SEQUENTIAL STAR-LOOM WEAVING (0.78s)
+            // ==================================================================
+            float weaveElapsed = 0f;
+            const float weaveDur = 0.78f;
+            while (weaveElapsed < weaveDur)
+            {
+                weaveElapsed += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(weaveElapsed / weaveDur);
+
+                if (outerMandalaTf != null)
+                {
+                    float sc = Mathf.Lerp(0.15f, 1.05f, 1f - Mathf.Pow(1f - Mathf.Clamp01(u * 1.45f), 3f));
+                    outerMandalaTf.localScale = Vector3.one * sc;
+                    outerMandalaTf.Rotate(0f, 0f, 36f * Time.unscaledDeltaTime);
+                    outerMandalaSr.color = new Color(1.0f, 0.90f, 0.52f, Mathf.Lerp(0.95f, 1.0f, u));
+                }
+                if (innerMandalaTf != null)
+                {
+                    float sc2 = Mathf.Lerp(0.08f, 0.68f, 1f - Mathf.Pow(1f - Mathf.Clamp01(u * 1.6f), 3f));
+                    innerMandalaTf.localScale = Vector3.one * sc2;
+                    innerMandalaTf.Rotate(0f, 0f, -62f * Time.unscaledDeltaTime);
+                }
+
+                // Sequentially shoot each razor-thin glowing silk thread across the sky!
+                for (int i = 0; i < strandLrs.Count; i++)
+                {
+                    var s = strandLrs[i];
+                    float localT = Mathf.Clamp01((weaveElapsed - s.delay) / 0.18f);
+                    float ease = 1f - Mathf.Pow(1f - localT, 3f);
+                    Vector3 curEnd = Vector3.Lerp(s.a, s.b, ease);
+                    bool vis = localT > 0.001f;
+                    s.core.enabled = vis;
+                    s.glow.enabled = vis;
+                    if (vis)
+                    {
+                        s.core.SetPosition(0, s.a);
+                        s.core.SetPosition(1, curEnd);
+                        s.glow.SetPosition(0, s.a);
+                        s.glow.SetPosition(1, curEnd);
+                    }
+                }
+                yield return null;
+            }
+
+            // ==================================================================
+            // BEAT 3: MULTI-ANGLE RAZOR SPACE-CUT BARRAGE ACROSS ALL BOUND TARGETS!
+            // ==================================================================
             _anim.SetTrigger(HashAttack);
             if (_actionTrails != null)
             {
-                // Grand full-sky X-slashes framing the hero!
-                _actionTrails.SpawnSpaceCut(heroCenter + new Vector3(0f, 0.8f, 0f), 19f, 15.0f, new Color(1f, 0.88f, 0.34f, 1f), 0.38f, 0.26f);
-                _actionTrails.SpawnSpaceCut(heroCenter + new Vector3(0f, 0.8f, 0f), -21f, 15.0f, new Color(1f, 0.44f, 0.92f, 1f), 0.38f, 0.26f);
+                _actionTrails.SpawnSpaceCut(heroCenter + new Vector3(0f, 0.4f, 0f), 17f, 16.5f, new Color(1f, 0.90f, 0.36f, 1f), 0.36f, 0.24f);
+                _actionTrails.SpawnSpaceCut(heroCenter + new Vector3(0f, 0.4f, 0f), -19f, 16.5f, new Color(0.45f, 0.96f, 1f, 1f), 0.36f, 0.24f);
+                _actionTrails.SpawnSpaceCut(heroCenter + new Vector3(0f, 0.4f, 0f), 4f, 18.0f, new Color(1f, 0.46f, 0.92f, 1f), 0.32f, 0.20f);
             }
-            if (targets.Count == 0 && _actionTrails != null)
+
+            if (targets.Count == 0)
             {
-                Vector3 center = heroCenter + new Vector3(_facingRight ? 3.2f : -3.2f, 0.6f, 0f);
-                _actionTrails.SpawnSpaceCut(center, 36f, 8.2f, new Color(0.45f, 0.96f, 1f, 1f), 0.36f, 0.24f);
-                if (_vfx != null) _vfx.SpawnImpactStar(center, new Color(1f, 0.84f, 0.30f, 1f), 3.0f, 0.30f);
+                Vector3 center = heroCenter + new Vector3(_facingRight ? 3.4f : -3.4f, 0.5f, 0f);
+                if (_vfx != null) _vfx.SpawnImpactStar(center, new Color(1f, 0.88f, 0.34f, 1f), 3.6f, 0.32f);
                 if (_audio != null) _audio.PlaySlashSwing(2);
             }
             else
@@ -2338,28 +2590,37 @@ namespace MagicalGirl2D
                     if (_audio != null) _audio.PlaySlashSwing(2);
                     if (_vfx != null)
                     {
-                        _vfx.SpawnSlashArc(tc - new Vector3(0.4f, 0f, 0f), (i % 2 == 0), 2, true);
-                        _vfx.SpawnImpactStar(tc, new Color(1.0f, 0.84f, 0.30f, 1f), 2.8f, 0.28f);
+                        _vfx.SpawnSlashArc(tc - new Vector3(0.35f, 0f, 0f), (i % 2 == 0), 2, true);
+                        _vfx.SpawnImpactStar(tc, new Color(1.0f, 0.88f, 0.36f, 1f), 3.2f, 0.30f);
+                        _vfx.SpawnShockwaveRing(tc, (i % 2 == 0) ? new Color(1f, 0.46f, 0.92f, 1f) : new Color(0.45f, 0.96f, 1f, 1f), 3.4f, 0.28f);
                     }
                     if (_actionTrails != null)
                     {
-                        _actionTrails.SpawnSpaceCut(tc, 28f, 6.2f, new Color(1.0f, 0.86f, 0.32f, 1f), 0.36f, 0.24f);
-                        _actionTrails.SpawnSpaceCut(tc, -32f, 6.2f, new Color(1.0f, 0.44f, 0.92f, 1f), 0.36f, 0.24f);
-                        _actionTrails.SpawnSpaceCut(tc, 0f, 5.4f, new Color(0.45f, 0.96f, 1f, 1f), 0.32f, 0.18f);
+                        _actionTrails.SpawnSpaceCut(tc, 28f, 6.8f, new Color(1.0f, 0.88f, 0.36f, 1f), 0.34f, 0.22f);
+                        _actionTrails.SpawnSpaceCut(tc, -32f, 6.8f, new Color(1.0f, 0.46f, 0.92f, 1f), 0.34f, 0.22f);
                     }
-                    yield return new WaitForSecondsRealtime(0.06f);
+                    yield return new WaitForSecondsRealtime(0.055f);
                 }
             }
 
-            yield return new WaitForSecondsRealtime(0.18f);
+            yield return new WaitForSecondsRealtime(0.14f);
 
-            // BEAT 3: ANIME WHITE-GOLD IMPACT FLASH + GRAND SILK SHATTER DETONATION!
-            Destroy(webRoot);
-            if (_hud != null) _hud.SetUltimateOverlay(0f, whiteFlashAlpha: 0.78f);
+            // ==================================================================
+            // BEAT 4: ANIME WHITE-GOLD IMPACT FLASH + GRAND CELESTIAL SHATTER!
+            // ==================================================================
+            Destroy(finaleRoot);
+            Destroy(silkMat);
+            if (_hud != null) _hud.SetUltimateOverlay(0f, whiteFlashAlpha: 0.86f);
             Time.timeScale = 1.0f;
             if (_bgm != null) _bgm.SetSlowMoDuck(false);
             if (_audio != null) _audio.PlayPuppetCrash();
-            TriggerCameraPunch(Vector2.down, -1.75f, 0.68f);
+            TriggerCameraPunch(Vector2.down, -1.90f, 0.72f);
+
+            if (_vfx != null)
+            {
+                _vfx.SpawnShockwaveRing(heroCenter, new Color(1f, 0.90f, 0.38f, 1f), 9.0f, 0.44f);
+                _vfx.SpawnShockwaveRing(heroCenter, new Color(1f, 0.46f, 0.92f, 1f), 6.5f, 0.36f);
+            }
 
             int kills = 0;
             foreach (var d in targets)
@@ -2374,19 +2635,51 @@ namespace MagicalGirl2D
                 RegisterComboHit();
             }
 
-            // Notify Boss if present!
-            OnUltimateStrikeWorld?.Invoke(heroCenter, 22.0f, 11);
+            OnUltimateStrikeWorld?.Invoke(heroCenter, 24.0f, 11);
 
             _airDashesRemaining = maxAirDashes;
             _airComboUsedInChain = 0;
             _rb.gravityScale = savedGrav;
-            _rb.linearVelocity = new Vector2(savedVel.x * 0.4f, 3.4f);
+            _rb.linearVelocity = new Vector2(savedVel.x * 0.4f, 3.6f);
             _isBusy = false;
             _isUltimateActive = false;
 
             ShowStatus(kills > 0
                 ? $"★ STITCH THE SKY FINALE!! ({kills}체 일제 격파!!)"
                 : "★ STITCH THE SKY FINALE!!");
+        }
+
+        private static (LineRenderer core, LineRenderer glow) CreateAdditiveSilkPair(Transform parent, string name, Material mat, Color col, float coreW, float glowW)
+        {
+            var gCore = new GameObject(name + "_Core");
+            gCore.transform.SetParent(parent, false);
+            var lrCore = gCore.AddComponent<LineRenderer>();
+            lrCore.useWorldSpace = true;
+            lrCore.sharedMaterial = mat;
+            lrCore.alignment = LineAlignment.TransformZ;
+            lrCore.sortingOrder = 25;
+            lrCore.positionCount = 2;
+            lrCore.startWidth = coreW;
+            lrCore.endWidth = coreW * 0.7f;
+            lrCore.startColor = Color.Lerp(col, Color.white, 0.65f);
+            lrCore.endColor = Color.white;
+            lrCore.enabled = false;
+
+            var gGlow = new GameObject(name + "_Glow");
+            gGlow.transform.SetParent(parent, false);
+            var lrGlow = gGlow.AddComponent<LineRenderer>();
+            lrGlow.useWorldSpace = true;
+            lrGlow.sharedMaterial = mat;
+            lrGlow.alignment = LineAlignment.TransformZ;
+            lrGlow.sortingOrder = 24;
+            lrGlow.positionCount = 2;
+            lrGlow.startWidth = glowW;
+            lrGlow.endWidth = glowW * 0.7f;
+            lrGlow.startColor = new Color(col.r, col.g, col.b, 0.58f);
+            lrGlow.endColor = new Color(col.r, col.g, col.b, 0.25f);
+            lrGlow.enabled = false;
+
+            return (lrCore, lrGlow);
         }
 
         private IEnumerator PulseFlash(float duration, float maxScale, Vector3 localPos)
@@ -2438,6 +2731,12 @@ namespace MagicalGirl2D
         private void UpdateVisualOrientation()
         {
             float camYaw = Camera.main != null ? Camera.main.transform.eulerAngles.y : 0f;
+            if (_isCollapsedDead)
+            {
+                _currentVisualTilt = Mathf.Lerp(_currentVisualTilt, _deathCollapseTilt, Time.unscaledDeltaTime * 9.5f);
+                transform.rotation = Quaternion.Euler(0f, camYaw, _currentVisualTilt);
+                return;
+            }
             float targetTilt = 0f;
             if (_isSwinging && _attachedAnchor != null)
             {

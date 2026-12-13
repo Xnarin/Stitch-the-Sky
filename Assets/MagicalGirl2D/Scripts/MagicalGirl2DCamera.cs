@@ -62,6 +62,7 @@ namespace MagicalGirl2D
 
         [Header("Atmosphere Presets (Auto-Wired by City Builder)")]
         public TimeOfDay currentTimeOfDay = TimeOfDay.MagicalNight;
+        public bool showCameraDebugBadge = false;
         public Material skyNight;
         public Material skySunset;
         public Material skyDay;
@@ -476,6 +477,7 @@ namespace MagicalGirl2D
 
         private void OnGUI()
         {
+            if (!showCameraDebugBadge) return;
             GUIStyle badge = new GUIStyle(GUI.skin.box);
             badge.alignment = TextAnchor.MiddleRight;
             badge.fontSize = 13;

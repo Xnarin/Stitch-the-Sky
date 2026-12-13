@@ -98,6 +98,14 @@ namespace MagicalGirl2D
         {
             _sr = GetComponent<SpriteRenderer>();
             _db = GetComponent<FingertipAnchorDatabase>();
+            EnsureWireVisuals();
+        }
+
+        private void EnsureWireVisuals()
+        {
+            if (_strands != null && _strands.Length > 0 && _strands[0] != null) return;
+            if (_sr == null) _sr = GetComponent<SpriteRenderer>();
+            if (_db == null) _db = GetComponent<FingertipAnchorDatabase>();
             CreateWireVisuals();
         }
 
@@ -202,8 +210,11 @@ namespace MagicalGirl2D
         {
             _moveWireActive = false;
             _moveTension = 0f;
-            _strands[0].enabled = false;
-            _strands[1].enabled = false;
+            if (_strands != null)
+            {
+                if (_strands.Length > 0 && _strands[0] != null) _strands[0].enabled = false;
+                if (_strands.Length > 1 && _strands[1] != null) _strands[1].enabled = false;
+            }
             if (_moveHandMote != null) _moveHandMote.enabled = false;
         }
 

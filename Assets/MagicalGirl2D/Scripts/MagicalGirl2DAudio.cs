@@ -63,6 +63,7 @@ namespace MagicalGirl2D
         private AudioClip _clipHealPotion;
         private AudioClip _clipUltimateClimax;
         private AudioClip _clipVictoryFanfare;
+        private AudioClip _clipPlayerDefeat;
 
         private float _tensionTargetVol;
         private float _tensionTargetPitch = 0.88f;
@@ -221,6 +222,7 @@ namespace MagicalGirl2D
         public void PlayHealPotion() => PlayVoice(_clipHealPotion, 0.92f, 1.0f, ignoreBulletTimePitch: true);
         public void PlayUltimateClimax() => PlayVoice(_clipUltimateClimax, 1.0f, 1.0f, ignoreBulletTimePitch: true);
         public void PlayVictoryFanfare() => PlayVoice(_clipVictoryFanfare, 0.96f, 1.0f, ignoreBulletTimePitch: true);
+        public void PlayPlayerDefeat() => PlayVoice(_clipPlayerDefeat, 0.98f, 1.0f, ignoreBulletTimePitch: true);
 
         private void PlayVoice(AudioClip clip, float volumeScale, float basePitch, bool ignoreBulletTimePitch = false)
         {
@@ -615,6 +617,28 @@ namespace MagicalGirl2D
                 // Warm triumph bass root C3 + G3 under final chord
                 AddSubPunch(l, r, 0.84f, 0.72f, 130.81f, 130.81f, 0.45f, 3.2f, drive: 1.3f);
             }, reverbMix: 0.42f);
+
+            // 33. Player Defeat ("SILK SEVERED..." — snapping magic strings + heavy heart-thud + melancholic descending music-box!)
+            _clipPlayerDefeat = BuildStereoClip("SFX_PlayerDefeat", 1.75f, (l, r, n) =>
+            {
+                // Lethal slow-mo impact thud + sharp snapping silk strings!
+                AddSubPunch(l, r, 0f, 0.42f, 175f, 32f, 0.94f, 6.2f, drive: 2.2f);
+                AddFilteredNoiseSweep(l, r, 0f, 0.24f, 5200f, 480f, 2.4f, 0.62f, 0.002f, 16f, bandPass: true);
+                AddKarplusPluck(l, r, 0.00f, 0.34f, 1318.5f, 0.992f, 0.42f, -0.35f); // E6 snap
+                AddKarplusPluck(l, r, 0.05f, 0.34f, 932.33f, 0.991f, 0.38f, 0.35f);  // Bb5 dissonant snap
+                AddKarplusPluck(l, r, 0.11f, 0.36f, 622.25f, 0.991f, 0.34f, -0.20f); // Eb5 unravel
+
+                // Melancholic descending minor music-box bell cadence (E5 -> D5 -> B4 -> A4 -> F#4)
+                float[] mourn = { 659.25f, 587.33f, 493.88f, 440.0f, 369.99f };
+                float[] mTimes = { 0.32f, 0.56f, 0.80f, 1.04f, 1.28f };
+                for (int i = 0; i < mourn.Length; i++)
+                {
+                    float pan = Mathf.Lerp(-0.32f, 0.32f, i / (float)(mourn.Length - 1));
+                    bool last = (i == mourn.Length - 1);
+                    AddFmBell(l, r, mTimes[i], last ? 0.65f : 0.38f, mourn[i], 2.0f, 1.35f, last ? 0.28f : 0.22f, last ? 3.8f : 7.2f, pan);
+                    AddKarplusPluck(l, r, mTimes[i] + 0.01f, last ? 0.62f : 0.34f, mourn[i] * 0.5f, 0.996f, 0.18f, -pan);
+                }
+            }, reverbMix: 0.48f);
         }
 
         // ======================================================================
