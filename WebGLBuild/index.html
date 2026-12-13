@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stitch the Sky — Magical Puppeteer Wire Action</title>
+    <link rel="shortcut icon" href="TemplateData/favicon.ico" />
+    <style>
+      :root {
+        --bg: #080914;
+        --panel: rgba(16, 18, 34, 0.88);
+        --border: rgba(130, 218, 255, 0.22);
+        --cyan: #67f0ff;
+        --pink: #ff7ad9;
+        --gold: #ffd966;
+        --text: #eef4ff;
+        --muted: #9aa7c7;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html,
+      body {
+        width: 100%;
+        min-height: 100vh;
+        background: radial-gradient(circle at 50% 0%, #151936 0%, var(--bg) 62%);
+        color: var(--text);
+        font-family: "Pretendard", "Segoe UI", system-ui, -apple-system, sans-serif;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        overflow-x: hidden;
+      }
+      .shell {
+        width: min(1280px, 96vw);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 12px 0 18px;
+      }
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 16px;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        backdrop-filter: blur(8px);
+      }
+      .brand {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+      }
+      .brand h1 {
+        font-size: 1.08rem;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        background: linear-gradient(90deg, var(--cyan), var(--pink), var(--gold));
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      .brand span {
+        font-size: 0.78rem;
+        color: var(--muted);
+      }
+      .actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .btn {
+        appearance: none;
+        border: 1px solid rgba(103, 240, 255, 0.35);
+        background: rgba(103, 240, 255, 0.12);
+        color: var(--text);
+        font-size: 0.82rem;
+        font-weight: 600;
+        padding: 6px 12px;
+        border-radius: 8px;
+        cursor: pointer;
+        transition: background 0.15s ease, transform 0.1s ease;
+      }
+      .btn:hover {
+        background: rgba(103, 240, 255, 0.24);
+      }
+      .btn:active {
+        transform: scale(0.97);
+      }
+      .stage-wrap {
+        position: relative;
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        background: #05060d;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        overflow: hidden;
+        box-shadow: 0 22px 60px rgba(0, 0, 0, 0.65), 0 0 32px rgba(103, 240, 255, 0.08);
+      }
+      #unity-fullscreen-container {
+        width: 100%;
+        height: 100%;
+        position: relative;
+      }
+      #unity-canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+        background: #05060d;
+        outline: none;
+      }
+      #loading-overlay {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        background: radial-gradient(circle at 50% 45%, #161b3a 0%, #070812 75%);
+        z-index: 10;
+        transition: opacity 0.35s ease;
+      }
+      #loading-overlay.hidden {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .load-title {
+        font-size: 1.4rem;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        background: linear-gradient(90deg, var(--cyan), var(--pink), var(--gold));
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      .bar-track {
+        width: min(360px, 75%);
+        height: 8px;
+        background: rgba(255, 255, 255, 0.1);
+        border-radius: 999px;
+        overflow: hidden;
+        border: 1px solid rgba(103, 240, 255, 0.25);
+      }
+      .bar-fill {
+        width: 0%;
+        height: 100%;
+        background: linear-gradient(90deg, var(--cyan), var(--pink), var(--gold));
+        transition: width 0.12s linear;
+      }
+      .load-pct {
+        font-size: 0.82rem;
+        color: var(--muted);
+      }
+      #unity-warning {
+        position: absolute;
+        top: 10px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 20;
+        display: none;
+      }
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 14px;
+        padding: 10px 16px;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        font-size: 0.8rem;
+        color: var(--muted);
+      }
+      .controls strong {
+        color: var(--text);
+        font-weight: 700;
+      }
+      kbd {
+        display: inline-block;
+        padding: 1px 6px;
+        margin: 0 2px;
+        font-size: 0.75rem;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        color: var(--cyan);
+        background: rgba(103, 240, 255, 0.1);
+        border: 1px solid rgba(103, 240, 255, 0.28);
+        border-radius: 5px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <div class="topbar">
+        <div class="brand">
+          <h1>STITCH THE SKY</h1>
+          <span>HD-2D Magical Puppeteer Wire Action Prototype</span>
+        </div>
+        <div class="actions">
+          <button id="btn-fullscreen" class="btn" type="button">전체화면 (Fullscreen)</button>
+        </div>
+      </div>
+
+      <div class="stage-wrap">
+        <div id="unity-fullscreen-container">
+          <canvas id="unity-canvas" width="1280" height="720" tabindex="-1"></canvas>
+          <div id="loading-overlay">
+            <div class="load-title">STITCH THE SKY</div>
+            <div class="bar-track"><div id="bar-fill" class="bar-fill"></div></div>
+            <div id="load-pct" class="load-pct">Loading WebGL... 0%</div>
+          </div>
+          <div id="unity-warning"></div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <span><kbd>A</kbd><kbd>D</kbd> 이동</span>
+        <span><kbd>Space</kbd> 점프</span>
+        <span><kbd>마우스</kbd> + <kbd>Q</kbd> <strong>홀드: 스윙 / 탭: 짚</strong></span>
+        <span><kbd>J</kbd> / <kbd>좌클릭</kbd> <strong>공중 3타 & 탄환 베기</strong></span>
+        <span><kbd>U</kbd> / <kbd>우클릭</kbd> <strong>경량: 실 포획→투척 / 중량: 돌진+리코셰</strong></span>
+        <span><kbd>C</kbd> / <kbd>Shift</kbd> 대시 & 저스트 회피</span>
+        <span><kbd>T</kbd> 변신</span>
+        <span><kbd>O</kbd> 카메라 · <kbd>N</kbd> 낮/밤 · <kbd>P</kbd> 2.5D</span>
+      </div>
+    </div>
+
+    <script>
+      const canvas = document.querySelector("#unity-canvas");
+      const loadingOverlay = document.querySelector("#loading-overlay");
+      const barFill = document.querySelector("#bar-fill");
+      const loadPct = document.querySelector("#load-pct");
+      const btnFullscreen = document.querySelector("#btn-fullscreen");
+
+      // Prevent browser context menu so Right-Click (Puppet Capture / Throw) works cleanly!
+      canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+      document.addEventListener("contextmenu", (e) => {
+        if (e.target === canvas) e.preventDefault();
+      });
+
+      // Prevent Space / Arrow keys from scrolling the page while playing
+      window.addEventListener(
+        "keydown",
+        (e) => {
+          if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
+            e.preventDefault();
+          }
+        },
+        { passive: false }
+      );
+
+      // Focus canvas on pointer interaction (also unlocks WebAudio cleanly)
+      canvas.addEventListener("pointerdown", () => canvas.focus());
+
+      function unityShowBanner(msg, type) {
+        const warningBanner = document.querySelector("#unity-warning");
+        const div = document.createElement("div");
+        div.textContent = msg;
+        div.style.padding = "8px 14px";
+        div.style.borderRadius = "8px";
+        div.style.fontSize = "13px";
+        div.style.marginBottom = "6px";
+        div.style.background = type === "error" ? "#b91c1c" : "#854d0e";
+        div.style.color = "#fff";
+        warningBanner.appendChild(div);
+        warningBanner.style.display = "block";
+        if (type !== "error") {
+          setTimeout(() => {
+            div.remove();
+            if (!warningBanner.children.length) warningBanner.style.display = "none";
+          }, 4500);
+        }
+      }
+
+      const buildUrl = "Build";
+      const loaderUrl = buildUrl + "/WebGLBuild.loader.js";
+      const config = {
+        arguments: [],
+        dataUrl: buildUrl + "/WebGLBuild.data.gz",
+        frameworkUrl: buildUrl + "/WebGLBuild.framework.js.gz",
+        codeUrl: buildUrl + "/WebGLBuild.wasm.gz",
+        streamingAssetsUrl: "StreamingAssets",
+        fullscreenElementID: "unity-fullscreen-container",
+        companyName: "Xnarin",
+        productName: "Stitch the Sky",
+        productVersion: "1.0.0",
+        showBanner: unityShowBanner,
+      };
+
+      const script = document.createElement("script");
+      script.src = loaderUrl;
+      script.onload = () => {
+        createUnityInstance(canvas, config, (progress) => {
+          const pct = Math.round(progress * 100);
+          barFill.style.width = pct + "%";
+          loadPct.textContent = "Loading WebGL... " + pct + "%";
+        })
+          .then((unityInstance) => {
+            loadingOverlay.classList.add("hidden");
+            canvas.focus();
+            btnFullscreen.onclick = () => unityInstance.SetFullscreen(1);
+          })
+          .catch((message) => {
+            loadPct.textContent = "Load failed: " + message;
+            unityShowBanner(String(message), "error");
+          });
+      };
+      document.body.appendChild(script);
+    </script>
+  </body>
+</html>

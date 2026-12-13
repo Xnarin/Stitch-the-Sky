@@ -1,0 +1,57 @@
+# Unity generated directories
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+/Captures/
+
+# IDE & build artifacts
+/.vs/
+/.vscode/
+/.idea/
+*.csproj
+*.unityproj
+*.sln
+*.suo
+*.tmp
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+*.pidb.meta
+*.pdb.meta
+*.mdb.meta
+sysinfo.txt
+*.apk
+*.aab
+*.unitypackage
+*.app
+crashlytics-build.properties
+
+# Local large source archives & Blender authoring backups (kept locally, excluded from Git)
+변신전.zip
+변신후.zip
+/FixedCharacters/
+/PixelArtTest/
+/PixelArtSprites_192px/
+
+# Unused Unity starter template folders (~250 MB)
+/Assets/Tutorials/
+/Assets/Tutorials.meta
+/Assets/SourceFiles/
+/Assets/SourceFiles.meta
+
+# OS & Vercel local link metadata
+.DS_Store
+Thumbs.db
+.vercel/
