@@ -15,20 +15,23 @@ namespace MagicalGirl2D
         [Header("Weight, HP & Aerial Patrol (Inspector Tunable)")]
         public WeightClass weightClass = WeightClass.Light;
         public bool isAerial = false;
-        public int maxHp = 2;
+        public int maxHp = 4;
+        public bool allowRespawn = true;
+        public bool suppressOverheadHpBar = false;
+        public System.Func<int, bool, int> CustomDamageModifier; // (rawDmg, isFinisher) -> modifiedDmg (used by NightmareBoss!)
         [SerializeField] private float respawnDelay = 4.2f;
         [SerializeField] private Vector2 centerOffset = new Vector2(0f, 0.56f);
         [SerializeField] private float aerialHoverAmp = 0.14f;
         [SerializeField] private float aerialHoverFreq = 2.2f;
         [SerializeField] private Vector2 patrolAmplitude = Vector2.zero;
-        [SerializeField] private float patrolSpeed = 1.15f;
+        [SerializeField] private float patrolSpeed = 1.45f;
 
         [Header("Reaction & Return Physics")]
         [SerializeField] private float lightKnockbackForce = 0.42f;
         [SerializeField] private float finisherKnockbackForce = 1.15f;
         [SerializeField] private float heavyKnockbackScale = 0.22f;
         [SerializeField] private float returnHomeDelay = 2.2f;
-        [SerializeField] private float returnHomeSpeed = 3.4f;
+        [SerializeField] private float returnHomeSpeed = 3.6f;
 
         [Header("192px Multi-Frame Sprite Animation (Auto-Wired)")]
         public Sprite[] idleFrames;
@@ -37,24 +40,30 @@ namespace MagicalGirl2D
         [SerializeField] private float idleFps = 8.0f;
         [SerializeField] private float hurtAnimDuration = 0.24f;
 
-        [Header("Active Combat AI & Attack Patterns (Inspector Tunable)")]
-        public bool enableCombatAI = false;
-        [SerializeField] private float aggroRange = 13.5f;
-        [SerializeField] private float attackCooldown = 3.2f;
-        [SerializeField] private float initialAttackDelay = 2.0f;
-        [SerializeField] private float lightTelegraphDuration = 0.85f;
-        [SerializeField] private float lightProjectileSpeed = 6.8f;
-        [SerializeField] private float heavyTelegraphDuration = 1.05f;
-        [SerializeField] private float heavyPulseRadius = 3.1f;
+        [Header("Active Combat AI & Attack Patterns (Inspector Tunable — Patched Difficulty!)")]
+        public bool enableCombatAI = true;
+        [SerializeField] private float aggroRange = 15.5f;
+        [SerializeField] private float attackCooldown = 2.25f;
+        [SerializeField] private float initialAttackDelay = 1.4f;
+        [SerializeField] private float lightTelegraphDuration = 0.62f;
+        [SerializeField] private float lightProjectileSpeed = 11.2f;
+        [SerializeField] private float heavyTelegraphDuration = 0.92f;
+        [SerializeField] private float heavyPulseRadius = 3.35f;
 
         private SpriteRenderer _sr;
         private SpriteRenderer _bindRingSr;
         private SpriteRenderer _impactFlashSr;
         private SpriteRenderer _lockBracketSr;
-        private SpriteRenderer[] _hpPips;
+        private GameObject _hpBarRoot;
+        private SpriteRenderer _hpBarBg;
+        private SpriteRenderer _hpBarDrain;
+        private SpriteRenderer _hpBarFill;
+        private float _hpDrain01 = 1f;
         private LineRenderer _aimSightLine;
         private SpriteRenderer _heavyDangerRingSr;
         private MagicalGirl2DController _playerRef;
+
+        public event System.Action<WireDummyTarget> OnDefeated;
 
         private float _aiCooldownTimer;
         private bool _isTelegraphing;
@@ -91,6 +100,7 @@ namespace MagicalGirl2D
         private int _thrownTrailCount;
         private float _thrownTrailSampleTimer;
 
+        public int CurrentHp => _currentHp;
         public bool IsHeavy => weightClass == WeightClass.Heavy;
         public bool IsAlive => _isAlive;
         public bool IsThrownPuppet => _isThrownPuppet;
@@ -106,24 +116,41 @@ namespace MagicalGirl2D
             {
                 centerOffset = Vector2.zero;
             }
+            // Difficulty Patch floor so older scene instances immediately get engaging HP & pacing!
+            if (IsHeavy)
+            {
+                if (maxHp < 8) maxHp = 8;
+                attackCooldown = Mathf.Min(attackCooldown, 2.95f);
+                heavyTelegraphDuration = Mathf.Min(heavyTelegraphDuration, 0.92f);
+            }
+            else
+            {
+                if (maxHp < 4) maxHp = 4;
+                attackCooldown = Mathf.Min(attackCooldown, 2.25f);
+                lightTelegraphDuration = Mathf.Min(lightTelegraphDuration, 0.62f);
+                lightProjectileSpeed = Mathf.Max(lightProjectileSpeed, 11.2f);
+            }
             _currentHp = Mathf.Max(1, maxHp);
-            _aiCooldownTimer = Mathf.Max(0.8f, initialAttackDelay);
+            _hpDrain01 = 1f;
+            _aiCooldownTimer = Mathf.Max(0.65f, initialAttackDelay);
             CreateOverlays();
             UpdateHpPips();
         }
 
-        public void ConfigureDummy(WeightClass weight, bool aerial, Vector2 attachOffset, int hp = -1, Vector2 patrolAmp = default, float patrolSpd = 1.15f, bool enableAI = false, float firstAttackDelay = 2.0f)
+        public void ConfigureDummy(WeightClass weight, bool aerial, Vector2 attachOffset, int hp = -1, Vector2 patrolAmp = default, float patrolSpd = 1.45f, bool enableAI = true, float firstAttackDelay = 1.4f, bool respawn = true)
         {
             weightClass = weight;
             isAerial = aerial;
             centerOffset = attachOffset;
-            maxHp = hp > 0 ? hp : (weight == WeightClass.Heavy ? 4 : 2);
+            maxHp = hp > 0 ? hp : (weight == WeightClass.Heavy ? 8 : 4);
             _currentHp = maxHp;
+            _hpDrain01 = 1f;
             patrolAmplitude = patrolAmp;
             patrolSpeed = patrolSpd;
             enableCombatAI = enableAI;
+            allowRespawn = respawn;
             initialAttackDelay = firstAttackDelay;
-            attackCooldown = (weight == WeightClass.Heavy) ? 4.0f : 3.2f;
+            attackCooldown = (weight == WeightClass.Heavy) ? 2.95f : 2.25f;
         }
 
         public void SetAnimationSprites(Sprite[] idle, Sprite[] telegraph, Sprite[] hurt)
@@ -161,23 +188,21 @@ namespace MagicalGirl2D
             _lockBracketSr.sprite = CreateLockBracketSprite();
             _lockBracketSr.enabled = false;
 
-            // Crisp floating pixel HP pips above the target!
-            Sprite pipSprite = CreatePipSprite();
-            int count = Mathf.Clamp(maxHp, 1, 6);
-            _hpPips = new SpriteRenderer[count];
-            float yOff = centerOffset.y + (IsHeavy ? 0.96f : 0.62f);
-            float spacing = 0.16f;
-            float startX = -((count - 1) * spacing) * 0.5f;
-            for (int i = 0; i < count; i++)
-            {
-                var pGo = new GameObject($"HpPip_{i}");
-                pGo.transform.SetParent(transform, false);
-                pGo.transform.localPosition = new Vector3(startX + i * spacing, yOff, -0.03f);
-                var psr = pGo.AddComponent<SpriteRenderer>();
-                psr.sprite = pipSprite;
-                psr.sortingOrder = _sr.sortingOrder + 6;
-                _hpPips[i] = psr;
-            }
+            // Crisp Smooth Pixel-Art HP Bar above every monster (replaces chunky square pips!)
+            var barTex = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            barTex.filterMode = FilterMode.Point;
+            barTex.SetPixel(0, 0, Color.white);
+            barTex.Apply();
+            Sprite barSp = Sprite.Create(barTex, new Rect(0, 0, 1, 1), new Vector2(0.5f, 0.5f), 1f);
+
+            float yOff = centerOffset.y + (IsHeavy ? 1.05f : 0.66f);
+            _hpBarRoot = new GameObject("PixelHpBar");
+            _hpBarRoot.transform.SetParent(transform, false);
+            _hpBarRoot.transform.localPosition = new Vector3(centerOffset.x, yOff, -0.04f);
+
+            _hpBarBg = CreateBarLayer(_hpBarRoot.transform, "BG", barSp, _sr.sortingOrder + 6);
+            _hpBarDrain = CreateBarLayer(_hpBarRoot.transform, "Drain", barSp, _sr.sortingOrder + 7);
+            _hpBarFill = CreateBarLayer(_hpBarRoot.transform, "Fill", barSp, _sr.sortingOrder + 8);
 
             // Light Drone aim-telegraph sightline (URP Particles/Unlit transparent material!)
             var lineGo = new GameObject("AimSightTelegraph");
@@ -201,17 +226,46 @@ namespace MagicalGirl2D
             _heavyDangerRingSr.enabled = false;
         }
 
+        private static SpriteRenderer CreateBarLayer(Transform parent, string name, Sprite sp, int order)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = sp;
+            sr.sortingOrder = order;
+            return sr;
+        }
+
         private void UpdateHpPips()
         {
-            if (_hpPips == null) return;
-            Color fullCol = IsHeavy ? new Color(1f, 0.74f, 0.25f, 1f) : new Color(0.55f, 0.96f, 1f, 1f);
-            Color emptyCol = new Color(0.18f, 0.16f, 0.24f, 0.65f);
-            for (int i = 0; i < _hpPips.Length; i++)
-            {
-                if (_hpPips[i] == null) continue;
-                _hpPips[i].enabled = _isAlive && (_currentHp < maxHp || _isHighlighted || _isBound);
-                _hpPips[i].color = i < _currentHp ? fullCol : emptyCol;
-            }
+            if (_hpBarRoot == null) return;
+            bool visible = _isAlive && !_isThrownPuppet && !suppressOverheadHpBar;
+            _hpBarRoot.SetActive(visible);
+            if (!visible) return;
+
+            float hp01 = Mathf.Clamp01(_currentHp / (float)Mathf.Max(1, maxHp));
+            if (_hpDrain01 < hp01) _hpDrain01 = hp01;
+
+            float barW = IsHeavy ? 1.24f : 0.78f;
+            float barH = IsHeavy ? 0.105f : 0.082f;
+
+            _hpBarBg.transform.localPosition = Vector3.zero;
+            _hpBarBg.transform.localScale = new Vector3(barW + 0.065f, barH + 0.055f, 1f);
+            _hpBarBg.color = new Color(0.06f, 0.04f, 0.12f, 0.95f);
+
+            float drainW = Mathf.Max(0.001f, barW * _hpDrain01);
+            _hpBarDrain.enabled = _hpDrain01 > hp01 + 0.01f;
+            _hpBarDrain.transform.localPosition = new Vector3(-barW * 0.5f + drainW * 0.5f, 0f, -0.004f);
+            _hpBarDrain.transform.localScale = new Vector3(drainW, barH, 1f);
+            _hpBarDrain.color = new Color(1.0f, 0.94f, 0.68f, 0.96f);
+
+            float fillW = Mathf.Max(0.001f, barW * hp01);
+            _hpBarFill.enabled = hp01 > 0.001f;
+            _hpBarFill.transform.localPosition = new Vector3(-barW * 0.5f + fillW * 0.5f, 0f, -0.008f);
+            _hpBarFill.transform.localScale = new Vector3(fillW, barH, 1f);
+            _hpBarFill.color = IsHeavy
+                ? Color.Lerp(new Color(1.0f, 0.24f, 0.24f, 1f), new Color(1.0f, 0.72f, 0.22f, 1f), hp01)
+                : Color.Lerp(new Color(1.0f, 0.24f, 0.42f, 1f), new Color(0.92f, 0.34f, 0.98f, 1f), hp01);
         }
 
         public void SetRangeHighlight(bool highlighted)
@@ -228,6 +282,7 @@ namespace MagicalGirl2D
             if (!_isAlive) return false;
 
             int actualDmg = isFinisher ? Mathf.Max(2, damage) : damage;
+            if (CustomDamageModifier != null) actualDmg = CustomDamageModifier(actualDmg, isFinisher);
             _currentHp = Mathf.Max(0, _currentHp - actualDmg);
             UpdateHpPips();
 
@@ -524,6 +579,7 @@ namespace MagicalGirl2D
             UpdateHpPips();
 
             StartCoroutine(ShatterBurstRoutine(AttachCenterWorld, hitDir));
+            OnDefeated?.Invoke(this);
         }
 
         private IEnumerator ShatterBurstRoutine(Vector3 origin, Vector2 hitDir)
@@ -616,20 +672,30 @@ namespace MagicalGirl2D
         {
             if (!_isAlive)
             {
+                if (!allowRespawn) return;
                 _respawnTimer -= Time.deltaTime;
                 if (_respawnTimer <= 0f)
                 {
                     _isAlive = true;
                     _currentHp = Mathf.Max(1, maxHp);
+                    _hpDrain01 = 1f;
                     _velocity = Vector3.zero;
                     transform.position = _homePos;
                     _sr.enabled = true;
                     _sr.color = _baseColor;
-                    _aiCooldownTimer = Mathf.Max(1.4f, attackCooldown * 0.65f);
+                    _aiCooldownTimer = Mathf.Max(1.0f, attackCooldown * 0.65f);
                     UpdateHpPips();
                     StartCoroutine(FlashHitRoutine()); // Crisp warp-in flash!
                 }
                 return;
+            }
+
+            // Smooth white-gold damage-drain trail on the monster's pixel HP bar!
+            float targetHp01 = Mathf.Clamp01(_currentHp / (float)Mathf.Max(1, maxHp));
+            if (_hpDrain01 > targetHp01)
+            {
+                _hpDrain01 = Mathf.MoveTowards(_hpDrain01, targetHp01, Time.unscaledDeltaTime * 0.75f);
+                UpdateHpPips();
             }
 
             if (_isThrownPuppet)
@@ -854,14 +920,22 @@ namespace MagicalGirl2D
                 if (_telegraphTimer >= dur)
                 {
                     CancelTelegraph();
-                    EnemyAttackProjectile.Spawn(myCenter, _lockedAimDir, lightProjectileSpeed);
+                    // Difficulty Patch: Light Wisp fires a crisp 3-Orb Nightmare Fan Burst (-13, 0, +13 deg)!
+                    float baseAng = Mathf.Atan2(_lockedAimDir.y, _lockedAimDir.x) * Mathf.Rad2Deg;
+                    float[] spreadDeg = { -13f, 0f, 13f };
+                    for (int s = 0; s < spreadDeg.Length; s++)
+                    {
+                        float r = (baseAng + spreadDeg[s]) * Mathf.Deg2Rad;
+                        Vector2 d = new Vector2(Mathf.Cos(r), Mathf.Sin(r));
+                        EnemyAttackProjectile.Spawn(myCenter, d, lightProjectileSpeed * (s == 1 ? 1.04f : 0.94f));
+                    }
                     if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayEnemyFire(false);
                     if (MagicalGirl2DVfx.Instance != null)
                     {
-                        MagicalGirl2DVfx.Instance.SpawnShockwaveRing(myCenter, new Color(1f, 0.30f, 0.68f, 1f), 1.35f, 0.18f);
+                        MagicalGirl2DVfx.Instance.SpawnShockwaveRing(myCenter, new Color(1f, 0.30f, 0.68f, 1f), 1.45f, 0.18f);
                         MagicalGirl2DVfx.Instance.SpawnFlashLight(myCenter, new Color(1f, 0.28f, 0.65f), 9f, 5.5f, 0.14f);
                     }
-                    _aiCooldownTimer = attackCooldown + Random.Range(-0.45f, 0.55f);
+                    _aiCooldownTimer = attackCooldown + Random.Range(-0.35f, 0.40f);
                 }
             }
             else
@@ -894,6 +968,15 @@ namespace MagicalGirl2D
                         MagicalGirl2DVfx.Instance.SpawnHitSparks(myCenter, Vector2.up, true, true);
                     }
 
+                    // Difficulty Patch: Heavy Mask also fires a 6-orb radial nightmare ring on detonation!
+                    float startAng = Random.Range(0f, 30f);
+                    for (int k = 0; k < 6; k++)
+                    {
+                        float r = (startAng + k * 60f) * Mathf.Deg2Rad;
+                        Vector2 orbDir = new Vector2(Mathf.Cos(r), Mathf.Sin(r));
+                        EnemyAttackProjectile.Spawn(myCenter + (Vector3)(orbDir * 0.45f), orbDir, 8.6f);
+                    }
+
                     // Check Heavy Pulse Hit vs PERFECT DODGE!
                     if (distToPlayer <= heavyPulseRadius)
                     {
@@ -908,7 +991,7 @@ namespace MagicalGirl2D
                         }
                     }
 
-                    _aiCooldownTimer = attackCooldown + Random.Range(-0.4f, 0.6f);
+                    _aiCooldownTimer = attackCooldown + Random.Range(-0.30f, 0.45f);
                 }
             }
         }

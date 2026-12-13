@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Stitch the Sky — Magical Puppeteer Wire Action</title>
+    <title>Stitch the Sky — Stage 1: Night Skyline</title>
     <link rel="shortcut icon" href="TemplateData/favicon.ico" />
     <style>
       :root {
@@ -191,6 +191,11 @@
         border: 1px solid rgba(103, 240, 255, 0.28);
         border-radius: 5px;
       }
+      kbd.ult {
+        color: var(--gold);
+        background: rgba(255, 217, 102, 0.14);
+        border-color: rgba(255, 217, 102, 0.42);
+      }
     </style>
   </head>
   <body>
@@ -198,7 +203,7 @@
       <div class="topbar">
         <div class="brand">
           <h1>STITCH THE SKY</h1>
-          <span>HD-2D Magical Puppeteer Wire Action Prototype</span>
+          <span>Stage 1: Night Skyline · Waves → High-Altitude Wire Glide → 2.5D Bridge → Boss</span>
         </div>
         <div class="actions">
           <button id="btn-fullscreen" class="btn" type="button">전체화면 (Fullscreen)</button>
@@ -211,21 +216,21 @@
           <div id="loading-overlay">
             <div class="load-title">STITCH THE SKY</div>
             <div class="bar-track"><div id="bar-fill" class="bar-fill"></div></div>
-            <div id="load-pct" class="load-pct">Loading WebGL... 0%</div>
+            <div id="load-pct" class="load-pct">Loading Stage 1 WebGL... 0%</div>
           </div>
           <div id="unity-warning"></div>
         </div>
       </div>
 
       <div class="controls">
-        <span><kbd>A</kbd><kbd>D</kbd> 이동</span>
+        <span><kbd>A</kbd><kbd>D</kbd> 이동 (<kbd>W</kbd><kbd>S</kbd> 2.5D 앞뒤)</span>
         <span><kbd>Space</kbd> 점프</span>
         <span><kbd>마우스</kbd> + <kbd>Q</kbd> <strong>홀드: 스윙 / 탭: 짚</strong></span>
         <span><kbd>J</kbd> / <kbd>좌클릭</kbd> <strong>공중 3타 & 탄환 베기</strong></span>
         <span><kbd>U</kbd> / <kbd>우클릭</kbd> <strong>경량: 실 포획→투척 / 중량: 돌진+리코셰</strong></span>
+        <span><kbd class="ult">R</kbd> <strong>필살기 (게이지 100%)</strong></span>
         <span><kbd>C</kbd> / <kbd>Shift</kbd> 대시 & 저스트 회피</span>
-        <span><kbd>T</kbd> 변신</span>
-        <span><kbd>O</kbd> 카메라 · <kbd>N</kbd> 낮/밤 · <kbd>P</kbd> 2.5D</span>
+        <span><kbd>T</kbd> 변신 · <kbd>M</kbd> BGM · <kbd>O</kbd> 카메라 · <kbd>N</kbd> 낮/밤</span>
       </div>
     </div>
 
@@ -287,7 +292,7 @@
         fullscreenElementID: "unity-fullscreen-container",
         companyName: "Xnarin",
         productName: "Stitch the Sky",
-        productVersion: "1.0.0",
+        productVersion: "2.0.0",
         showBanner: unityShowBanner,
       };
 
@@ -297,7 +302,7 @@
         createUnityInstance(canvas, config, (progress) => {
           const pct = Math.round(progress * 100);
           barFill.style.width = pct + "%";
-          loadPct.textContent = "Loading WebGL... " + pct + "%";
+          loadPct.textContent = "Loading Stage 1 WebGL... " + pct + "%";
         })
           .then((unityInstance) => {
             loadingOverlay.classList.add("hidden");

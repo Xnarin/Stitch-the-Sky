@@ -249,6 +249,13 @@ namespace MagicalGirl2D
         private float _statusTimer;
         private string _portraitMood = "Default";
         private float _portraitMoodTimer;
+        private float _silkGauge = 35f; // Starts with 35% charge so players see the Silk Gauge right away!
+        private bool _isUltimateActive;
+        private MagicalGirl2DBgm _bgm;
+        private MagicalGirl2DHud _hud;
+
+        public event System.Action<Vector3, float, int> OnUltimateStrikeWorld; // (origin, radius, damage) for Boss hook!
+        public event System.Action OnPlayerDefeated; // Hooked by Stage1Director for Game Over / Retry modal!
 
         public bool IsShootingWire => _isShootingWire;
         public bool IsSwinging => _isSwinging;
@@ -256,8 +263,32 @@ namespace MagicalGirl2D
         public bool IsTransformed => _isTransformed;
         public bool IsAlive => _currentHp > 0;
         public int CurrentHp => _currentHp;
+        public int MaxHp => Mathf.Max(1, maxPlayerHp);
+        public int AirDashesRemaining => _airDashesRemaining;
+        public int MaxAirDashes => maxAirDashes;
+        public int TotalChainHits => _totalChainHits;
+        public int TotalShatters => _totalShatters;
+        public int PerfectDodgeCount => _perfectDodgeCount;
+        public float CurrentNoFloorAirTime => _currentNoFloorAirTime;
+        public float BestNoFloorAirTime => _bestNoFloorAirTime;
+        public float CurrentSpeed => _rb != null ? _rb.linearVelocity.magnitude : 0f;
+        public float SwingTension => _swingTension;
+        public bool IsPullingLight => _isPullingLight;
+        public bool IsApproachingHeavy => _isApproachingHeavy;
+        public bool IsPerfectDodging => _perfectDodgeTimer > 0f;
+        public bool IsRicochetWindow => _isRicochetWindow;
+        public float SilkGauge01 => Mathf.Clamp01(_silkGauge / 100f);
+        public bool IsSilkGaugeFull => _silkGauge >= 99.5f;
+        public string StatusMessage => _statusMessage;
+        public Texture2D ActivePortraitTexture => GetActivePortraitTexture();
+        public WireDummyTarget HighlightedDummy => _highlightedDummy;
         public bool IsEvading => _isDashing || _isShootingWire || _isZipping || _isApproachingHeavy || _evadeGraceTimer > 0f;
         public AlleyDepthZone ActiveAlley => _activeAlley;
+
+        public void AddSilkGauge(float amount)
+        {
+            _silkGauge = Mathf.Clamp(_silkGauge + amount, 0f, 100f);
+        }
 
         private void Awake()
         {
@@ -300,6 +331,8 @@ namespace MagicalGirl2D
             _camCtrl = FindAnyObjectByType<MagicalGirl2DCamera>();
             _audio = MagicalGirl2DAudio.EnsureInstance();
             _vfx = MagicalGirl2DVfx.EnsureInstance();
+            _bgm = MagicalGirl2DBgm.EnsureInstance();
+            _hud = MagicalGirl2DHud.EnsureInstance(this);
         }
 
         private void OnDisable()
@@ -532,6 +565,16 @@ namespace MagicalGirl2D
                 return;
             }
 
+            if (kb.mKey.wasPressedThisFrame && _bgm != null)
+            {
+                _bgm.ToggleMute();
+                ShowStatus(_bgm.IsMuted ? "BGM OFF [M]" : "BGM ON [M]");
+            }
+            if (_bgm != null)
+            {
+                _bgm.SetSlowMoDuck(_isRicochetWindow || _perfectDodgeTimer > 0f);
+            }
+
             // Read action inputs
             bool qDown = kb.qKey.wasPressedThisFrame || (Mouse.current != null && Mouse.current.middleButton.wasPressedThisFrame);
             bool qUp = kb.qKey.wasReleasedThisFrame || (Mouse.current != null && Mouse.current.middleButton.wasReleasedThisFrame);
@@ -540,6 +583,20 @@ namespace MagicalGirl2D
             bool attackDown = kb.jKey.wasPressedThisFrame || kb.zKey.wasPressedThisFrame || lmbDown;
             bool pullDown = kb.uKey.wasPressedThisFrame || kb.xKey.wasPressedThisFrame || rmbDown;
             bool dashDown = kb.cKey.wasPressedThisFrame || kb.leftCtrlKey.wasPressedThisFrame || (!_isGrounded && kb.leftShiftKey.wasPressedThisFrame);
+
+            // --- SIGNATURE PUPPETEER ULTIMATE: [R] "STITCH THE SKY: FINALE!" ---
+            if (kb.rKey.wasPressedThisFrame && !_isUltimateActive)
+            {
+                if (IsSilkGaugeFull)
+                {
+                    StartCoroutine(PuppeteerFinaleRoutine());
+                    return;
+                }
+                else
+                {
+                    ShowStatus($"실 게이지가 부족합니다 ({Mathf.RoundToInt(_silkGauge)}% / 100%) — 콤보·회피로 충전!");
+                }
+            }
 
             // --- CHANNEL B: SIMULTANEOUS COMBAT HAND (WORKS EVEN WHILE SWINGING!) ---
             if (attackDown && CanTriggerCombatHand())
@@ -1276,6 +1333,7 @@ namespace MagicalGirl2D
         {
             _totalChainHits++;
             _chainDisplayTimer = 2.8f;
+            AddSilkGauge(8.5f);
         }
 
         // ======================================================================
@@ -1838,6 +1896,7 @@ namespace MagicalGirl2D
             // Refresh all aerial mobility & reward style combo!
             _airDashesRemaining = maxAirDashes;
             _airComboUsedInChain = 0;
+            AddSilkGauge(22f);
             for (int i = 0; i < 3; i++) RegisterComboHit();
 
             SetPortraitMood("SparkleStar", 0.75f);
@@ -1876,6 +1935,14 @@ namespace MagicalGirl2D
 
             yield return new WaitForSeconds(downDuration + 0.25f);
 
+            // If Stage1Director is active, let it display the Stage Failed / Retry overlay instead of auto-respawning!
+            if (OnPlayerDefeated != null)
+            {
+                EnemyAttackProjectile.ClearAll();
+                OnPlayerDefeated.Invoke();
+                yield break;
+            }
+
             // Clean seamless respawn on Launch Rooftop with full HP!
             EnemyAttackProjectile.ClearAll();
             transform.position = _spawnPos;
@@ -1891,6 +1958,66 @@ namespace MagicalGirl2D
             if (_audio != null) _audio.PlayTransform(true);
             ShowStatus("HP FULL RECOVERED! 전투 재개!");
             _isBusy = false;
+        }
+
+        /// <summary>
+        /// Phase 3 "고군분투" Abyss Fall Rescue — safely silk-vaults the player back up onto the latest rooftop checkpoint!
+        /// </summary>
+        public void RescueToSafeLedge(Vector3 safePos)
+        {
+            if (_isSwinging || _isShootingWire) StopWireSwing(false);
+            if (_isZipping) FinishWireZip(false);
+            ReleaseHeldPuppet();
+            if (_wireRenderer != null) _wireRenderer.CancelActiveWire();
+
+            transform.position = safePos;
+            _rb.linearVelocity = new Vector2(0f, 3.8f);
+            _invincibilityTimer = Mathf.Max(_invincibilityTimer, 1.35f);
+            _airDashesRemaining = maxAirDashes;
+            _airComboUsedInChain = 0;
+            ShowStatus("심연 추락 (-1 HP)! 체크포인트로 긴급 복귀!");
+        }
+
+        /// <summary>
+        /// Phase 4 Stage 1 Retry Reset — restores full HP, stats, and position cleanly.
+        /// </summary>
+        public void ResetForStageRetry(Vector3 startPos)
+        {
+            StopAllCoroutines();
+            if (_isSwinging || _isShootingWire) StopWireSwing(false);
+            if (_isZipping) FinishWireZip(false);
+            ReleaseHeldPuppet();
+            if (_wireRenderer != null) _wireRenderer.CancelActiveWire();
+            Time.timeScale = 1f;
+            _isBusy = false;
+            _isUltimateActive = false;
+            _isTransformingAnim = false;
+            _isDashing = false;
+            _isRicochetWindow = false;
+            _perfectDodgeTimer = 0f;
+            _currentHp = Mathf.Max(1, maxPlayerHp);
+            _silkGauge = 35f;
+            _totalChainHits = 0;
+            _totalShatters = 0;
+            _perfectDodgeCount = 0;
+            _bestNoFloorAirTime = 0f;
+            _currentNoFloorAirTime = 0f;
+            _airDashesRemaining = maxAirDashes;
+            _airComboUsedInChain = 0;
+            _invincibilityTimer = 0.8f;
+            transform.position = startPos;
+            _rb.gravityScale = groundGravity;
+            _rb.linearVelocity = Vector2.zero;
+            _anim.Play("Idle", 0, 0f);
+            SetPortraitMood("Default", 0.2f);
+            RefreshCachedSceneRefs();
+        }
+
+        public void RefreshCachedSceneRefs()
+        {
+            _allAnchors = FindObjectsByType<WireAnchorPoint>();
+            _allAlleys = FindObjectsByType<AlleyDepthZone>();
+            _allDummies = FindObjectsByType<WireDummyTarget>();
         }
 
         private IEnumerator DoHurtRoutine(float knockbackDirX)
@@ -1928,24 +2055,57 @@ namespace MagicalGirl2D
 
             if (!_isTransformed)
             {
+                _invincibilityTimer = Mathf.Max(_invincibilityTimer, 1.35f);
                 _anim.SetTrigger(HashTransform);
                 if (_audio != null) _audio.PlayTransform(true);
-                yield return new WaitForSeconds(transformPhaseDuration * 0.88f);
-                StartCoroutine(PulseFlash(0.32f, 2.3f, new Vector3(0f, 0.58f, -0.05f)));
+                if (_bgm != null) _bgm.SetSlowMoDuck(true);
+                if (_hud != null)
+                {
+                    _hud.TriggerCutIn(
+                        "MAGICAL TRANSFORMATION!!",
+                        "별빛 인형술사 각성 · 마법 실 해방!",
+                        portraitAfterSparkle ?? portraitAfterDefault,
+                        new Color(1.0f, 0.56f, 0.94f, 1f),
+                        0.95f
+                    );
+                }
+                if (_actionTrails != null)
+                {
+                    _actionTrails.PulseRibbon(0.90f, new Color(1.0f, 0.62f, 0.96f, 1f));
+                }
                 if (_vfx != null)
                 {
-                    _vfx.SpawnShockwaveRing(transform.position + Vector3.up * 0.58f, new Color(0.96f, 0.78f, 1f, 1f), 2.6f, 0.34f);
-                    _vfx.SpawnMagicCircle(transform.position + Vector3.up * 0.58f, new Color(0.98f, 0.72f, 1f, 1f), 2.75f, 0.48f, 160f, transform);
+                    _vfx.SpawnMagicCircle(transform.position + Vector3.up * 0.58f, new Color(0.98f, 0.72f, 1f, 1f), 2.85f, 0.55f, 180f, transform);
                 }
-                TriggerCameraPunch(Vector2.up, -0.75f, 0.24f);
-                yield return new WaitForSeconds(transformPhaseDuration * 0.12f);
+
+                // Brief dramatic slow-mo beat + bullet clear!
+                Time.timeScale = 0.34f;
+                EnemyAttackProjectile.DeflectNear(transform.position + Vector3.up * 0.58f, 6.5f);
+                yield return new WaitForSecondsRealtime(0.42f);
+                Time.timeScale = 1.0f;
+
+                StartCoroutine(PulseFlash(0.32f, 2.5f, new Vector3(0f, 0.58f, -0.05f)));
+                if (_vfx != null)
+                {
+                    _vfx.SpawnShockwaveRing(transform.position + Vector3.up * 0.58f, new Color(0.96f, 0.78f, 1f, 1f), 3.2f, 0.36f);
+                    _vfx.SpawnShockwaveRing(transform.position + Vector3.up * 0.58f, new Color(0.45f, 0.94f, 1f, 1f), 2.4f, 0.28f);
+                    _vfx.SpawnMagicCircle(transform.position + Vector3.up * 0.58f, new Color(1.0f, 0.84f, 0.38f, 1f), 2.95f, 0.52f, 200f, transform);
+                }
+                if (_actionTrails != null)
+                {
+                    _actionTrails.SpawnSpaceCut(transform.position + Vector3.up * 0.62f, 18f, 4.4f, new Color(1f, 0.66f, 0.95f, 1f), 0.24f, 0.16f);
+                    _actionTrails.SpawnSpaceCut(transform.position + Vector3.up * 0.62f, -18f, 4.4f, new Color(0.48f, 0.96f, 1f, 1f), 0.24f, 0.16f);
+                }
+                EnemyAttackProjectile.DeflectNear(transform.position + Vector3.up * 0.58f, 8.0f);
+                TriggerCameraPunch(Vector2.up, -0.95f, 0.32f);
 
                 _isTransformed = true;
                 ApplyActiveController(resetToIdle: false);
                 _anim.Play("Transform", 0, 0f);
-                SetPortraitMood("WinkLeft", transformPhaseDuration + 0.6f);
-                yield return new WaitForSeconds(transformPhaseDuration);
-                ShowStatus("Transformed! Dual-Hand Magic Wire Unlocked!");
+                SetPortraitMood("WinkLeft", transformPhaseDuration + 0.75f);
+                yield return new WaitForSecondsRealtime(0.45f);
+                if (_bgm != null) _bgm.SetSlowMoDuck(false);
+                ShowStatus("★ MAGICAL TRANSFORMATION!! 양손 마법 실 해방!");
             }
             else
             {
@@ -1961,6 +2121,209 @@ namespace MagicalGirl2D
             _rb.gravityScale = savedGrav;
             _isTransformingAnim = false;
             _isBusy = false;
+        }
+
+        // ======================================================================
+        // PHASE 2: SIGNATURE PUPPETEER ULTIMATE — [R] "STITCH THE SKY: FINALE!"
+        // ======================================================================
+
+        public void TriggerUltimateForShowcase()
+        {
+            if (!_isUltimateActive)
+            {
+                _silkGauge = 100f;
+                StartCoroutine(PuppeteerFinaleRoutine());
+            }
+        }
+
+        private IEnumerator PuppeteerFinaleRoutine()
+        {
+            _isUltimateActive = true;
+            _isBusy = true;
+            _silkGauge = 0f;
+            _invincibilityTimer = Mathf.Max(_invincibilityTimer, 1.85f);
+
+            if (_isSwinging || _isShootingWire) StopWireSwing(false);
+            if (_isZipping) FinishWireZip(false);
+            ReleaseHeldPuppet();
+            if (_wireRenderer != null) _wireRenderer.CancelActiveWire();
+
+            // Auto-transform if triggered in Normal form!
+            if (!_isTransformed)
+            {
+                _isTransformed = true;
+                ApplyActiveController(resetToIdle: false);
+            }
+
+            Vector2 savedVel = _rb.linearVelocity;
+            float savedGrav = _rb.gravityScale;
+            _rb.linearVelocity = new Vector2(savedVel.x * 0.15f, 0f);
+            _rb.gravityScale = 0f;
+            _anim.SetTrigger(HashWirePull);
+            SetPortraitMood("SparkleStar", 1.5f);
+
+            // BEAT 1: Time-Freeze Cut-In + All-Screen Golden Silk Web Binding!
+            Time.timeScale = 0.14f;
+            if (_bgm != null) _bgm.SetSlowMoDuck(true);
+            if (_audio != null)
+            {
+                _audio.PlayRicochetEnter();
+                _audio.PlayLightPull();
+            }
+            if (_hud != null)
+            {
+                _hud.TriggerCutIn(
+                    "STITCH THE SKY!!",
+                    "인형술사 오의 · 천공의 실결계",
+                    portraitAfterSparkle ?? portraitAfterDefault,
+                    new Color(1.0f, 0.84f, 0.28f, 1f),
+                    1.05f
+                );
+            }
+
+            Vector3 heroCenter = transform.position + new Vector3(0f, 0.62f, 0f);
+            EnemyAttackProjectile.DeflectNear(heroCenter, 26f);
+
+            if (_vfx != null)
+            {
+                _vfx.SpawnMagicCircle(heroCenter, new Color(1.0f, 0.84f, 0.30f, 1f), 3.1f, 0.60f, 220f, transform);
+                _vfx.SpawnShockwaveRing(heroCenter, new Color(1.0f, 0.56f, 0.94f, 1f), 4.6f, 0.38f);
+            }
+            if (_actionTrails != null)
+            {
+                _actionTrails.PulseRibbon(1.25f, new Color(1.0f, 0.84f, 0.28f, 1f));
+            }
+            TriggerCameraPunch(Vector2.up, -1.25f, 0.38f);
+
+            // Collect ALL alive enemies within 18m and bind them with glowing Golden Finale Silk Threads!
+            _allDummies = FindObjectsByType<WireDummyTarget>();
+            var targets = new System.Collections.Generic.List<WireDummyTarget>();
+            var webLines = new System.Collections.Generic.List<LineRenderer>();
+            var webRoot = new GameObject("PuppeteerFinaleSilkWeb");
+
+            Shader sh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (sh == null) sh = Shader.Find("Sprites/Default");
+            var webMat = new Material(sh);
+            if (webMat.HasProperty("_BaseColor")) webMat.SetColor("_BaseColor", Color.white);
+            if (webMat.HasProperty("_Surface")) webMat.SetFloat("_Surface", 1f);
+            if (webMat.HasProperty("_SrcBlend")) webMat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (webMat.HasProperty("_DstBlend")) webMat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            if (webMat.HasProperty("_ZWrite")) webMat.SetFloat("_ZWrite", 0f);
+            webMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            webMat.EnableKeyword("_ALPHAPREMULTIPLY_OFF");
+            webMat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+
+            foreach (var d in _allDummies)
+            {
+                if (d == null || !d.IsAlive) continue;
+                if (Vector2.Distance(heroCenter, d.AttachCenterWorld) > 18.5f) continue;
+                targets.Add(d);
+                d.OnWireBindStart();
+
+                // Twin golden + magenta silk strands anchoring from hero -> enemy!
+                for (int s = 0; s < 2; s++)
+                {
+                    var go = new GameObject($"FinaleSilk_{targets.Count}_{s}");
+                    go.transform.SetParent(webRoot.transform, false);
+                    var lr = go.AddComponent<LineRenderer>();
+                    lr.useWorldSpace = true;
+                    lr.sharedMaterial = webMat;
+                    lr.alignment = LineAlignment.TransformZ;
+                    lr.sortingOrder = 25;
+                    lr.positionCount = 12;
+                    lr.startWidth = s == 0 ? 0.085f : 0.048f;
+                    lr.endWidth = s == 0 ? 0.055f : 0.032f;
+                    Color c = s == 0 ? new Color(1.0f, 0.88f, 0.34f, 0.98f) : new Color(1.0f, 0.48f, 0.92f, 0.95f);
+                    lr.startColor = c;
+                    lr.endColor = c;
+
+                    Vector3 start = heroCenter;
+                    Vector3 end = d.AttachCenterWorld;
+                    Vector3 mid = (start + end) * 0.5f + new Vector3(0f, s == 0 ? 0.65f : -0.55f, 0f);
+                    for (int k = 0; k < 12; k++)
+                    {
+                        float t = k / 11f;
+                        float omt = 1f - t;
+                        Vector3 pt = omt * omt * start + 2f * omt * t * mid + t * t * end;
+                        pt.z = -0.07f;
+                        lr.SetPosition(k, pt);
+                    }
+                    webLines.Add(lr);
+                }
+            }
+
+            // Dramatic tension hold while silk web binds the sky!
+            yield return new WaitForSecondsRealtime(0.40f);
+
+            // BEAT 2: Staggered Multi-Angle Space-Cut Execution across EVERY bound enemy!
+            _anim.SetTrigger(HashAttack);
+            if (targets.Count == 0 && _actionTrails != null)
+            {
+                // Even in open air, slice a glorious grand X-cross across the skyline!
+                Vector3 center = heroCenter + new Vector3(_facingRight ? 3.2f : -3.2f, 0.4f, 0f);
+                _actionTrails.SpawnSpaceCut(center, 24f, 6.8f, new Color(1f, 0.86f, 0.30f, 1f), 0.34f, 0.24f);
+                _actionTrails.SpawnSpaceCut(center, -24f, 6.8f, new Color(1f, 0.48f, 0.92f, 1f), 0.34f, 0.24f);
+                if (_vfx != null) _vfx.SpawnImpactStar(center, new Color(1f, 0.84f, 0.30f, 1f), 2.8f, 0.28f);
+                if (_audio != null) _audio.PlaySlashSwing(2);
+            }
+            else
+            {
+                for (int i = 0; i < targets.Count; i++)
+                {
+                    var d = targets[i];
+                    if (d == null || !d.IsAlive) continue;
+                    Vector3 tc = d.AttachCenterWorld;
+                    if (_audio != null) _audio.PlaySlashSwing(2);
+                    if (_vfx != null)
+                    {
+                        _vfx.SpawnSlashArc(tc - new Vector3(0.4f, 0f, 0f), (i % 2 == 0), 2, true);
+                        _vfx.SpawnImpactStar(tc, new Color(1.0f, 0.84f, 0.30f, 1f), 2.6f, 0.26f);
+                    }
+                    if (_actionTrails != null)
+                    {
+                        _actionTrails.SpawnSpaceCut(tc, 28f, 5.2f, new Color(1.0f, 0.86f, 0.32f, 1f), 0.34f, 0.22f);
+                        _actionTrails.SpawnSpaceCut(tc, -32f, 5.2f, new Color(1.0f, 0.44f, 0.92f, 1f), 0.34f, 0.22f);
+                    }
+                    yield return new WaitForSecondsRealtime(0.065f);
+                }
+            }
+
+            yield return new WaitForSecondsRealtime(0.16f);
+
+            // BEAT 3: GRAND SILK SHATTER DETONATION!
+            Destroy(webRoot);
+            Time.timeScale = 1.0f;
+            if (_bgm != null) _bgm.SetSlowMoDuck(false);
+            if (_audio != null) _audio.PlayPuppetCrash();
+            TriggerCameraPunch(Vector2.down, -1.55f, 0.60f);
+
+            int kills = 0;
+            foreach (var d in targets)
+            {
+                if (d == null || !d.IsAlive) continue;
+                d.OnWireBindRelease();
+                Vector2 dir = ((Vector2)(d.AttachCenterWorld - heroCenter)).normalized;
+                if (dir.sqrMagnitude < 0.01f) dir = Vector2.right;
+                bool defeated = d.OnWireSlashHit(dir, isFinisher: true, damage: 7);
+                if (defeated) { kills++; _totalShatters++; }
+                RegisterComboHit();
+                RegisterComboHit();
+            }
+
+            // Notify Boss (Phase 4) if present!
+            OnUltimateStrikeWorld?.Invoke(heroCenter, 19.0f, 10);
+
+            // Refresh aerial mobility cleanly after Ultimate!
+            _airDashesRemaining = maxAirDashes;
+            _airComboUsedInChain = 0;
+            _rb.gravityScale = savedGrav;
+            _rb.linearVelocity = new Vector2(savedVel.x * 0.4f, 3.2f);
+            _isBusy = false;
+            _isUltimateActive = false;
+
+            ShowStatus(kills > 0
+                ? $"★ STITCH THE SKY FINALE!! ({kills}체 일제 격파!!)"
+                : "★ STITCH THE SKY FINALE!!");
         }
 
         private IEnumerator PulseFlash(float duration, float maxScale, Vector3 localPos)
@@ -2130,75 +2493,8 @@ namespace MagicalGirl2D
                     DrawScreenBorderFlash(new Color(0.42f, 0.94f, 1.0f, _dodgeVignetteAlpha * 0.42f), 20f);
                 }
             }
-
-            if (!showDebugHud) return;
-            GUIStyle box = new GUIStyle(GUI.skin.box);
-            box.alignment = TextAnchor.UpperLeft;
-            box.fontSize = 13;
-            box.normal.textColor = Color.white;
-            box.padding = new RectOffset(10, 10, 7, 7);
-
-            // Live 128px Pixel Portrait Frame
-            Texture2D portrait = GetActivePortraitTexture();
-            float textX = 14f;
-            if (portrait != null)
-            {
-                GUI.Box(new Rect(14, 14, 96, 96), "");
-                GUI.DrawTexture(new Rect(16, 16, 92, 92), portrait, ScaleMode.ScaleToFit, true);
-                textX = 118f;
-            }
-
-            string formStr = _isTransformed ? "변신후 (Dual-Hand Wire)" : "변신전 (Normal)";
-            string stateStr = _perfectDodgeTimer > 0f ? "PERFECT DODGE!"
-                : (_isPullingLight ? "PUPPET HELD! [U/우클릭=투척!]"
-                : (_isApproachingHeavy ? "ODM APPROACH!"
-                : (_isShootingWire ? "WIRE SHOOT!"
-                : (_isSwinging && _isCombatHandActive ? "SWING + ATTACK!"
-                : (_isSwinging ? "SWINGING"
-                : (_isZipping ? "WIRE ZIP!"
-                : (_isGrounded ? "GROUNDED" : "AIRBORNE")))))));
-            string tgtStr = _highlightedDummy != null
-                ? (_highlightedDummy.IsHeavy ? " | Target: HEAVY [U/RClick=Approach]" : " | Target: LIGHT [U/RClick=Pull]")
-                : "";
-
-            // Crisp visual HP pips!
-            string hpBar = "";
-            for (int i = 0; i < maxPlayerHp; i++) hpBar += (i < _currentHp) ? "♥" : "♡";
-
-            string text =
-                $"HP {hpBar} ({_currentHp}/{maxPlayerHp})  |  {formStr}  |  {stateStr}{tgtStr}\n" +
-                $"[Mouse + Q] Hold: Swing / Tap: Zip   |   [C / Air-Shift] Dash ({_airDashesRemaining}/{maxAirDashes}) = 저스트 회피!\n" +
-                $"[J / LClick] Air 3-Hit Combo + 적 탄환 베기   |   [U / RClick] Light=포획→투척(폭발!) / Heavy=돌진+리코셰";
-
-            GUI.Box(new Rect(textX, 14, 790, 74), text, box);
-
-            // Live Arcade Aerial Telemetry (Speed, Tension, Air-Time, Shatters, Dodges & Style Rank C->SSS!)
-            float spd = _rb != null ? _rb.linearVelocity.magnitude : 0f;
-            string rank = (_totalChainHits >= 12 || _totalShatters >= 4) ? "SSS"
-                : (_totalChainHits >= 9 || _totalShatters >= 3) ? "SS"
-                : (_totalChainHits >= 6 || _totalShatters >= 2) ? "S"
-                : (_totalChainHits >= 4 || _totalShatters >= 1) ? "A"
-                : (_totalChainHits >= 2) ? "B" : "C";
-
-            GUIStyle meter = new GUIStyle(box);
-            meter.fontSize = 14;
-            meter.normal.textColor = _perfectDodgeTimer > 0f
-                ? new Color(0.55f, 1.0f, 0.96f)
-                : (_isRicochetWindow || _swingTension >= 0.62f
-                    ? new Color(1f, 0.90f, 0.38f)
-                    : new Color(0.76f, 0.96f, 1.0f));
-            string tensionTxt = _isSwinging ? $"  |  TENSION: {Mathf.RoundToInt(_swingTension * 100f)}%" : "";
-            string dodgeTxt = _perfectDodgeCount > 0 ? $"  |  DODGE: {_perfectDodgeCount}" : "";
-            string comboTxt = _totalChainHits > 0 ? $"  |  COMBO x{_totalChainHits}  [RANK {rank}]" : "";
-            string airHud = $"SPEED: {spd:F1} u/s  |  AIR: {_currentNoFloorAirTime:F1}s (Best {_bestNoFloorAirTime:F1}s)  |  KO: {_totalShatters}{dodgeTxt}{tensionTxt}{comboTxt}";
-            GUI.Box(new Rect(textX, 92, 740, 32), airHud, meter);
-
-            if (!string.IsNullOrEmpty(_statusMessage))
-            {
-                GUIStyle toast = new GUIStyle(box);
-                toast.normal.textColor = new Color(1f, 0.94f, 0.62f);
-                GUI.Box(new Rect(textX, 128, 540, 30), _statusMessage, toast);
-            }
+            // Official Pixel-Art HUD is rendered by MagicalGirl2DHud!
+            if (_hud != null) _hud.showHud = showDebugHud;
         }
 
         private void DrawScreenBorderFlash(Color color, float thickness)

@@ -16,6 +16,8 @@ namespace MagicalGirl2D
         public float maxAllowedY = 2.8f;
 
         [Header("Camera Orbit Settings")]
+        [Tooltip("When true, camera smoothly shifts to 2.5D angled perspective immediately upon entering X bounds (great for Neon Skybridges!).")]
+        public bool autoShiftOnHorizontalEntry = false;
         [Tooltip("Target camera Y-rotation (degrees) when fully inside the alley (kept clear of alley side walls!).")]
         public float alleyCameraYawDeg = -9f;
         [Tooltip("Camera pitch (degrees) while inside the alley.")]
@@ -34,16 +36,27 @@ namespace MagicalGirl2D
 
         public bool IsDeepInside(Vector3 playerPos)
         {
+            if (autoShiftOnHorizontalEntry && playerPos.x >= minX && playerPos.x <= maxX && playerPos.y <= maxAllowedY)
+            {
+                return true;
+            }
             return playerPos.z > (minZ + 0.45f) && playerPos.x >= (minX - 0.4f) && playerPos.x <= (maxX + 0.4f);
         }
 
         /// <summary>
-        /// Normalized 0..1 blend of how far into the alley the player has stepped.
-        /// 0 = main street (Z <= 0.25), 1 = full alley camera angle (Z >= 3.0).
+        /// Normalized 0..1 blend of how far into the alley/2.5D bridge the player has stepped.
         /// </summary>
         public float GetCameraOrbitBlend(Vector3 playerPos)
         {
-            if (playerPos.x < minX - 0.8f || playerPos.x > maxX + 0.8f) return 0f;
+            if (playerPos.x < minX - 1.2f || playerPos.x > maxX + 1.2f) return 0f;
+            if (autoShiftOnHorizontalEntry)
+            {
+                float xBlendIn = Mathf.Clamp01((playerPos.x - (minX - 1.0f)) / 2.2f);
+                float xBlendOut = Mathf.Clamp01(((maxX + 1.0f) - playerPos.x) / 2.2f);
+                float horizBlend = Mathf.Min(xBlendIn, xBlendOut);
+                float zBonus = Mathf.Clamp01((playerPos.z - 0.15f) / 1.8f);
+                return Mathf.Clamp01(Mathf.Max(horizBlend * 0.85f, zBonus));
+            }
             return Mathf.Clamp01((playerPos.z - 0.25f) / 2.75f);
         }
 

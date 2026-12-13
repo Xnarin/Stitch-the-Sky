@@ -102,6 +102,14 @@ namespace MagicalGirl2D
 
         public float CurrentOrbitYaw => _currentYaw;
 
+        public void SetBounds(float newMinX, float newMaxX, float newMinY = 1.65f, float newMaxY = 12.2f)
+        {
+            minX = newMinX;
+            maxX = newMaxX;
+            minY = newMinY;
+            maxY = newMaxY;
+        }
+
         public void AddShake(float trauma)
         {
             _shakeTrauma = Mathf.Clamp01(_shakeTrauma + trauma);
