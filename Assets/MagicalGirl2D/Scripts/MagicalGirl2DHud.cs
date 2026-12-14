@@ -36,6 +36,12 @@ namespace MagicalGirl2D
         private Sprite _vnPanelSpr;
         private Sprite _vnNameplateSpr;
         private Sprite _vnNextBadgeSpr;
+        private Texture2D _endingClearArtTex;
+        private GameObject _endingClearCardObj;
+        private GameObject _defeatGrimoireCardObj;
+        private Text _clearHeaderTxt;
+        private Text _clearRankTxt;
+        private Text _clearDetailsTxt;
         private RectTransform _dialoguePortraitRt;
         private RectTransform _dialogueNextBadgeRt;
         private Texture2D _ultimateCutInTex;
@@ -695,7 +701,25 @@ namespace MagicalGirl2D
                 _resultGroup.blocksRaycasts = true;
                 _resultGroup.interactable = true;
             }
-            if (_resultCardRt != null) _resultCardRt.localScale = Vector3.one * 0.90f;
+
+            if (_endingClearCardObj != null) _endingClearCardObj.SetActive(cleared);
+            if (_defeatGrimoireCardObj != null) _defeatGrimoireCardObj.SetActive(!cleared);
+
+            if (cleared && _endingClearCardObj != null)
+            {
+                _resultCardRt = _endingClearCardObj.GetComponent<RectTransform>();
+                _resultCardRt.localScale = Vector3.one * 0.92f;
+                if (_clearHeaderTxt != null) _clearHeaderTxt.text = "★  STAGE 01 CLEAR · SKY STITCHED  ★";
+                if (_clearRankTxt != null) _clearRankTxt.text = $"RANK  {rank}";
+                if (_clearDetailsTxt != null) _clearDetailsTxt.text = details;
+                return;
+            }
+
+            if (_defeatGrimoireCardObj != null)
+            {
+                _resultCardRt = _defeatGrimoireCardObj.GetComponent<RectTransform>();
+                _resultCardRt.localScale = Vector3.one * 0.90f;
+            }
 
             Color accent = cleared ? new Color(1.0f, 0.88f, 0.36f) : new Color(1.0f, 0.30f, 0.48f);
             if (_resultHeaderTxt != null)
@@ -2510,8 +2534,108 @@ namespace MagicalGirl2D
             var scrim = go.AddComponent<Image>();
             scrim.color = new Color(0.02f, 0.02f, 0.08f, 0.72f);
 
-            // Painted Tarot/Grimoire Card (625x905 aspect -> 580 x 840!)
+            // ------------------------------------------------------------------
+            // A. WIDESCREEN ILLUSTRATED ENDING CLEAR SHOWCASE (ui_ending_clear_art.png)
+            // ------------------------------------------------------------------
+            var clearCard = CreateUiObject("EndingClearCard", go.GetComponent<RectTransform>());
+            _endingClearCardObj = clearCard;
+            var ccRt = clearCard.GetComponent<RectTransform>();
+            ccRt.anchorMin = ccRt.anchorMax = new Vector2(0.5f, 0.5f);
+            ccRt.sizeDelta = new Vector2(1380f, 680f);
+
+            var ccOuter = clearCard.AddComponent<Image>();
+            ccOuter.sprite = _whiteSpr;
+            ccOuter.color = new Color(0.03f, 0.02f, 0.09f, 0.95f);
+
+            var ccRim = CreateUiObject("ClearRim", ccRt);
+            var ccrRt = ccRim.GetComponent<RectTransform>();
+            ccrRt.anchorMin = Vector2.zero; ccrRt.anchorMax = Vector2.one;
+            ccrRt.offsetMin = new Vector2(4f, 4f); ccrRt.offsetMax = new Vector2(-4f, -4f);
+            var ccrImg = ccRim.AddComponent<Image>();
+            ccrImg.sprite = _whiteSpr;
+            ccrImg.color = new Color(0.14f, 0.94f, 1f, 0.92f);
+            ccrImg.raycastTarget = false;
+
+            var ccInner = CreateUiObject("ClearInner", ccRt);
+            var cciRt = ccInner.GetComponent<RectTransform>();
+            cciRt.anchorMin = Vector2.zero; cciRt.anchorMax = Vector2.one;
+            cciRt.offsetMin = new Vector2(8f, 8f); cciRt.offsetMax = new Vector2(-8f, -8f);
+            var cciImg = ccInner.AddComponent<Image>();
+            cciImg.sprite = _whiteSpr;
+            cciImg.color = new Color(0.05f, 0.04f, 0.14f, 0.97f);
+            cciImg.raycastTarget = false;
+
+            // Left: Crisp 16:9 3D-Chibi Dawn Victory Pixel Art Illustration (720 x 405!)
+            var artFrame = CreateUiObject("EndingArtFrame", ccRt);
+            var afRt = artFrame.GetComponent<RectTransform>();
+            afRt.anchorMin = afRt.anchorMax = new Vector2(0f, 0.5f);
+            afRt.pivot = new Vector2(0f, 0.5f);
+            afRt.anchoredPosition = new Vector2(44f, 14f);
+            afRt.sizeDelta = new Vector2(720f, 405f);
+            var artRaw = artFrame.AddComponent<RawImage>();
+            artRaw.texture = _endingClearArtTex;
+            artRaw.color = Color.white;
+            artRaw.raycastTarget = false;
+
+            var artCap = CreateOutlinedText(ccRt, "ArtCaption", "「오늘 순찰도 대성공! 이제 집으로 돌아가자~」", 20, TextAnchor.MiddleCenter, new Color(1f, 0.92f, 0.62f));
+            artCap.rectTransform.anchorMin = artCap.rectTransform.anchorMax = new Vector2(0f, 0f);
+            artCap.rectTransform.pivot = new Vector2(0f, 0f);
+            artCap.rectTransform.anchoredPosition = new Vector2(44f, 52f);
+            artCap.rectTransform.sizeDelta = new Vector2(720f, 38f);
+
+            // Top Banner across full widescreen card
+            _clearHeaderTxt = CreateOutlinedText(ccRt, "ClearHeader", "★  STAGE 01 CLEAR · SKY STITCHED  ★", 28, TextAnchor.MiddleCenter, new Color(0.38f, 0.96f, 1f));
+            _clearHeaderTxt.fontStyle = FontStyle.Bold;
+            _clearHeaderTxt.rectTransform.anchorMin = new Vector2(0.04f, 0.87f);
+            _clearHeaderTxt.rectTransform.anchorMax = new Vector2(0.96f, 0.96f);
+            _clearHeaderTxt.rectTransform.offsetMin = _clearHeaderTxt.rectTransform.offsetMax = Vector2.zero;
+
+            // Right Column: Rank Stamp + Stats + 2 Cyber Buttons (Retry & Title)
+            _clearRankTxt = CreateOutlinedText(ccRt, "ClearRank", "RANK  SSS", 74, TextAnchor.MiddleCenter, new Color(1f, 0.88f, 0.34f));
+            _clearRankTxt.fontStyle = FontStyle.Bold;
+            _clearRankTxt.rectTransform.anchorMin = new Vector2(0.58f, 0.66f);
+            _clearRankTxt.rectTransform.anchorMax = new Vector2(0.96f, 0.84f);
+            _clearRankTxt.rectTransform.offsetMin = _clearRankTxt.rectTransform.offsetMax = Vector2.zero;
+
+            var cDiv = CreateUiObject("ClearDiv", ccRt);
+            var cdRt = cDiv.GetComponent<RectTransform>();
+            cdRt.anchorMin = new Vector2(0.60f, 0.635f); cdRt.anchorMax = new Vector2(0.94f, 0.642f);
+            cdRt.offsetMin = cdRt.offsetMax = Vector2.zero;
+            var cdImg = cDiv.AddComponent<Image>();
+            cdImg.sprite = _gradCenterFadeSpr;
+            cdImg.color = new Color(1f, 0.34f, 0.80f, 0.90f);
+            cdImg.raycastTarget = false;
+
+            _clearDetailsTxt = CreateOutlinedText(ccRt, "ClearDetails", "", 22, TextAnchor.MiddleCenter, new Color(0.94f, 0.97f, 1f));
+            _clearDetailsTxt.lineSpacing = 1.55f;
+            _clearDetailsTxt.rectTransform.anchorMin = new Vector2(0.58f, 0.36f);
+            _clearDetailsTxt.rectTransform.anchorMax = new Vector2(0.96f, 0.61f);
+            _clearDetailsTxt.rectTransform.offsetMin = _clearDetailsTxt.rectTransform.offsetMax = Vector2.zero;
+
+            CreateOrnateRibbonButton(ccRt, "ClearRetryBtn", "▶  다시 도전", new Vector2(0.77f, 0.25f), new Vector2(340f, 74f), 23,
+                new Color(1f, 0.96f, 0.82f), () =>
+                {
+                    if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayAnchorLatch();
+                    var cb = _onRetryClicked;
+                    HideResultScreen();
+                    cb?.Invoke();
+                });
+
+            CreateOrnateRibbonButton(ccRt, "ClearTitleBtn", "◀  타이틀 화면으로", new Vector2(0.77f, 0.12f), new Vector2(340f, 74f), 21,
+                new Color(0.72f, 0.96f, 1f), () =>
+                {
+                    if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayWireShoot();
+                    HideResultScreen();
+                    _onPauseTitleClicked?.Invoke();
+                });
+
+            clearCard.SetActive(false);
+
+            // ------------------------------------------------------------------
+            // B. DEFEAT GRIMOIRE CARD (625x905 aspect -> 580 x 840!)
+            // ------------------------------------------------------------------
             var card = CreateUiObject("GrimoireCard", go.GetComponent<RectTransform>());
+            _defeatGrimoireCardObj = card;
             _resultCardRt = card.GetComponent<RectTransform>();
             _resultCardRt.anchorMin = _resultCardRt.anchorMax = new Vector2(0.5f, 0.5f);
             _resultCardRt.sizeDelta = new Vector2(580f, 840f);
@@ -2925,6 +3049,8 @@ namespace MagicalGirl2D
             _vnPanelSpr = LoadSpriteFromResource("UI/ui_vn_slanted_panel", pointFilter: false);
             _vnNameplateSpr = LoadSpriteFromResource("UI/ui_vn_nameplate_gold", pointFilter: false);
             _vnNextBadgeSpr = LoadSpriteFromResource("UI/ui_vn_next_badge", pointFilter: false);
+            _endingClearArtTex = Resources.Load<Texture2D>("UI/ui_ending_clear_art");
+            if (_endingClearArtTex != null) _endingClearArtTex.filterMode = FilterMode.Point;
             _ultimateCutInTex = Resources.Load<Texture2D>("UI/ui_ultimate_cutin");
             if (_ultimateCutInTex != null) _ultimateCutInTex.filterMode = FilterMode.Point;
             _transformCutInTex = Resources.Load<Texture2D>("UI/ui_transform_cutin");

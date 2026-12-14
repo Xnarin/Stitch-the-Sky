@@ -159,7 +159,7 @@ namespace MagicalGirl2D
         /// <summary>
         /// Feeds live player combat/swing state so the camera choreographs framing & zoom smoothly.
         /// </summary>
-        public void SetUltimateZoomOut(bool active, float extraDist = 11.5f, float extraFov = 15.0f)
+        public void SetUltimateZoomOut(bool active, float extraDist = 4.5f, float extraFov = 6.5f)
         {
             _ultimateZoomOutActive = active;
             _ultimateTargetExtraDist = Mathf.Max(0f, extraDist);
@@ -319,7 +319,7 @@ namespace MagicalGirl2D
             float ultLerp = _ultimateZoomOutActive ? 6.2f : 4.2f;
             _ultimateCurrentDist = Mathf.Lerp(_ultimateCurrentDist, _ultimateZoomOutActive ? _ultimateTargetExtraDist : 0f, dt * ultLerp);
             _ultimateCurrentFov = Mathf.Lerp(_ultimateCurrentFov, _ultimateZoomOutActive ? _ultimateTargetExtraFov : 0f, dt * ultLerp);
-            _ultimateCurrentLiftY = Mathf.Lerp(_ultimateCurrentLiftY, _ultimateZoomOutActive ? 1.45f : 0f, dt * ultLerp);
+            _ultimateCurrentLiftY = Mathf.Lerp(_ultimateCurrentLiftY, _ultimateZoomOutActive ? 0.65f : 0f, dt * ultLerp);
 
             // Dynamic Speed FOV rush (suppressed during tight ricochet close-up)
             float desiredSpeedFov = (_ctxRicochetSlowMo || !enableDynamicCameraWork)

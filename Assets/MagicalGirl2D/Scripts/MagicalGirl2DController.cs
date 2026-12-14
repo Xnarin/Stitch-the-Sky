@@ -265,7 +265,21 @@ namespace MagicalGirl2D
         private MagicalGirl2DBgm _bgm;
         private MagicalGirl2DHud _hud;
 
-        public bool IsInputLocked { get => _inputLocked; set => _inputLocked = value; }
+        public bool IsInputLocked
+        {
+            get => _inputLocked;
+            set
+            {
+                _inputLocked = value;
+                if (_inputLocked)
+                {
+                    if (_isSwinging || _isShootingWire) StopWireSwing(false);
+                    if (_isZipping) FinishWireZip(false);
+                    if (_rb != null) _rb.linearVelocity = new Vector2(0f, Mathf.Min(0f, _rb.linearVelocity.y));
+                    if (_anim != null) _anim.SetFloat(HashSpeed, 0f);
+                }
+            }
+        }
         public bool IsPrologueProtected { get; set; }
 
         public event System.Action<Vector3, float, int> OnUltimateStrikeWorld; // (origin, radius, damage) for Boss hook!
@@ -390,6 +404,13 @@ namespace MagicalGirl2D
             _rb.freezeRotation = true;
             _rb.gravityScale = groundGravity;
             _rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
+            // Ensure zero side-wall friction on player collider so edges/ledges NEVER snag or freeze movement!
+            var col2d = GetComponent<Collider2D>();
+            if (col2d != null)
+            {
+                var noFriction = new PhysicsMaterial2D("PlayerNoStickMat") { friction = 0f, bounciness = 0f };
+                col2d.sharedMaterial = noFriction;
+            }
 
             _isTransformed = startTransformed;
             _airDashesRemaining = maxAirDashes;
@@ -656,6 +677,10 @@ namespace MagicalGirl2D
 
             if (_isBusy || _inputLocked)
             {
+                if (_inputLocked && !_isBusy && _rb != null)
+                {
+                    _rb.linearVelocity = new Vector2(0f, Mathf.Min(0f, _rb.linearVelocity.y));
+                }
                 SyncAnimatorBasicParams(0f, false);
                 return;
             }
@@ -1951,10 +1976,13 @@ namespace MagicalGirl2D
             Vector2 center = (Vector2)transform.position + groundCheckOffset;
             Collider2D[] hits = Physics2D.OverlapBoxAll(center, groundCheckSize, 0f, groundLayers);
             _isGrounded = false;
+            bool risingFast = _rb != null && _rb.linearVelocity.y > 0.35f;
             foreach (var h in hits)
             {
                 if (h != null && h.gameObject != gameObject && !h.isTrigger)
                 {
+                    // Never count passing upward through a One-Way platform as grounded!
+                    if (risingFast && h.usedByEffector) continue;
                     _isGrounded = true;
                     break;
                 }
@@ -2626,7 +2654,7 @@ namespace MagicalGirl2D
             // ==================================================================
             Time.timeScale = 0.14f;
             if (_bgm != null) _bgm.SetSlowMoDuck(true);
-            if (_camCtrl != null) _camCtrl.SetUltimateZoomOut(true, extraDist: 14.0f, extraFov: 18.0f);
+            if (_camCtrl != null) _camCtrl.SetUltimateZoomOut(true, extraDist: 4.5f, extraFov: 6.5f);
             if (_audio != null)
             {
                 _audio.PlayUltimateClimax();

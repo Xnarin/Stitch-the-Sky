@@ -127,9 +127,9 @@ namespace MagicalGirl2D
             CreateTexturedDeck(decksRoot.transform, "Prologue_DeckA_Walkway",
                 new Vector2(-160.0f, 0.0f), 31.0f, 7.4f, 1.4f, asphaltMat, concreteMat, metalMat, neonGoldMat);
 
-            // Two fun ascending ledges leading onto Deck B (Y = 2.6)
-            CreateRooftopStep(decksRoot.transform, "Prologue_StepLedge_01", new Vector2(-157.5f, 1.25f), 3.8f, SpawnTokyo, neonGoldMat);
-            CreateRooftopStep(decksRoot.transform, "Prologue_StepLedge_02", new Vector2(-150.5f, 2.05f), 4.2f, SpawnTokyo, neonCyanMat);
+            // Two fun ascending ONE-WAY ledges leading smoothly onto Deck B (Y = 2.6) — NEVER bonks head!
+            CreateRooftopStep(decksRoot.transform, "Prologue_StepLedge_01", new Vector2(-157.5f, 1.42f), 3.8f, SpawnTokyo, neonGoldMat);
+            CreateRooftopStep(decksRoot.transform, "Prologue_StepLedge_02", new Vector2(-150.5f, 2.12f), 4.2f, SpawnTokyo, neonCyanMat);
 
             // Warm Dusk Street Props on Deck A
             SpawnTokyo("TokyoProp_VendingMachine", decksRoot.transform, new Vector3(-171.2f, 0.0f, 3.8f), 180f, Vector3.one);
@@ -299,12 +299,21 @@ namespace MagicalGirl2D
         private static void CreateRooftopStep(Transform parent, string name, Vector2 topCenter, float width,
             Func<string, Transform, Vector3, float, Vector3, GameObject> spawnTokyo, Material trimMat)
         {
-            const float thickness = 0.28f;
+            const float thickness = 0.22f;
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             go.transform.position = new Vector3(topCenter.x, topCenter.y - thickness * 0.5f, 0f);
             var col = go.AddComponent<BoxCollider2D>();
             col.size = new Vector2(width, thickness);
+            col.usedByEffector = true;
+
+            // One-way platform effector so jumping up from underneath passes cleanly through and lands on top!
+            var eff = go.AddComponent<PlatformEffector2D>();
+            eff.useOneWay = true;
+            eff.useOneWayGrouping = true;
+            eff.surfaceArc = 160f;
+            eff.useSideFriction = false;
+            eff.useSideBounce = false;
 
             spawnTokyo("TokyoProp_RooftopDeck", go.transform,
                 new Vector3(topCenter.x, topCenter.y, 0.45f), 180f,

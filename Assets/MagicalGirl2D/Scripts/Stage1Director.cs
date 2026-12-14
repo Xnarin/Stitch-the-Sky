@@ -1093,7 +1093,22 @@ namespace MagicalGirl2D
                 yield return new WaitForSecondsRealtime(0.55f);
             }
 
-            // Beat 3: Show Final Ornate Pixel-Art Rank Result Modal!
+            // Beat 2.5: Dawn Breaks Over Tokyo + Dave-Style Epilogue Cutscene!
+            if (_cam != null) _cam.ApplyAtmosphere(MagicalGirl2DCamera.TimeOfDay.GoldenSunset);
+            if (_hud != null)
+            {
+                _hud.SetVictoryBanner(false);
+                bool epilogueDone = false;
+                _hud.PlayVnSequence(new[]
+                {
+                    new MagicalGirl2DHud.VnLine("EPILOGUE · 악몽 봉인 완료", "마법소녀 유나", "「후우… 밤하늘의 찢어진 실, 전부 꿰매어 버렸어!」", "SparkleStar"),
+                    new MagicalGirl2DHud.VnLine("EPILOGUE · 새벽이 밝아온다", "마법소녀 유나", "「이제 도시도 다시 평화로워졌네. 오늘 순찰도 대성공!」", "SmileHappy"),
+                    new MagicalGirl2DHud.VnLine("EPILOGUE · 귀가 시간", "마법소녀 유나", "「자, 마법 풀고 얼른 집으로 돌아가자~」", "Default"),
+                }, () => { epilogueDone = true; });
+                while (!epilogueDone) yield return null;
+            }
+
+            // Beat 3: Show Final Illustrated Dawn Ending Clear Screen!
             _phase = StagePhase.StageClear;
             if (_hud != null) _hud.SetVictoryBanner(false);
 
