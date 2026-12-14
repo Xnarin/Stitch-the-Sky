@@ -1669,45 +1669,51 @@ namespace MagicalGirl2D
 
         private void LoadAssetsAndBuildSprites()
         {
-            // Load bundled open-source Korean Bold TTF so WebGL ALWAYS renders Hangul + English + symbols crisply!
+            // Load bundled Galmuri11-Bold Korean Pixel Font (100% crisp Point-filtered pixel typography!)
             _uiFont = Resources.Load<Font>("UI/GameFontKR");
             if (_uiFont == null) _uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             if (_uiFont == null) _uiFont = Resources.GetBuiltinResource<Font>("Arial.ttf");
+            if (_uiFont != null && _uiFont.material != null && _uiFont.material.mainTexture != null)
+            {
+                _uiFont.material.mainTexture.filterMode = FilterMode.Point;
+            }
 
-            _logoSpr = LoadSpriteFromResource("UI/ui_logo_stitch_the_sky");
-            _emblemSpr = LoadSpriteFromResource("UI/ui_title_emblem");
-            _heroFrameSpr = LoadSpriteFromResource("UI/ui_hud_hero_frame");
-            _bossFrameSpr = LoadSpriteFromResource("UI/ui_hud_boss_frame");
-            _btnPlaqueSpr = LoadSpriteFromResource("UI/ui_btn_ornate");
-            _modalFrameSpr = LoadSpriteFromResource("UI/ui_modal_frame");
+            _logoSpr = LoadSpriteFromResource("UI/ui_logo_stitch_the_sky", pointFilter: true);
+            _emblemSpr = LoadSpriteFromResource("UI/ui_title_emblem", pointFilter: true);
+            _heroFrameSpr = LoadSpriteFromResource("UI/ui_hud_hero_frame", pointFilter: true);
+            _bossFrameSpr = LoadSpriteFromResource("UI/ui_hud_boss_frame", pointFilter: true);
+            _btnPlaqueSpr = LoadSpriteFromResource("UI/ui_btn_ornate", pointFilter: true);
+            _modalFrameSpr = LoadSpriteFromResource("UI/ui_modal_frame", pointFilter: true);
             _ultimateCutInTex = Resources.Load<Texture2D>("UI/ui_ultimate_cutin");
             _transformCutInTex = Resources.Load<Texture2D>("UI/ui_transform_cutin");
 
-            var wTex = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            var wTex = new Texture2D(1, 1, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
             wTex.SetPixel(0, 0, Color.white);
             wTex.Apply();
             _whiteSpr = Sprite.Create(wTex, new Rect(0, 0, 1, 1), new Vector2(0.5f, 0.5f), 1f);
 
-            _circleSpr = BuildCircleSprite(128);
-            _gradRightFadeSpr = BuildHorizontalGradientSprite(128, u => Mathf.Pow(1f - u, 1.35f));
-            _gradLeftFadeSpr = BuildHorizontalGradientSprite(128, u => Mathf.Pow(u, 1.35f));
-            _gradCenterFadeSpr = BuildHorizontalGradientSprite(128, u => Mathf.Sin(u * Mathf.PI));
-            _radialGlowSpr = BuildRadialGlowSprite(128);
+            // 100% Crisp Pixel-Art Procedural Sprites (Pixel Circle + 4x4 Bayer Dither Fades + 16x16 Ruby Pixel Hearts!)
+            _circleSpr = BuildCircleSprite(48);
+            _gradRightFadeSpr = BuildBayerDitherGradientSprite(64, 16, u => Mathf.Pow(1f - u, 1.35f));
+            _gradLeftFadeSpr = BuildBayerDitherGradientSprite(64, 16, u => Mathf.Pow(u, 1.35f));
+            _gradCenterFadeSpr = BuildBayerDitherGradientSprite(64, 16, u => Mathf.Sin(u * Mathf.PI));
+            _radialGlowSpr = BuildBayerRadialGlowSprite(48);
 
             _heartFullSpr = BuildHeartSprite(true);
             _heartEmptySpr = BuildHeartSprite(false);
         }
 
-        private static Sprite LoadSpriteFromResource(string path)
+        private static Sprite LoadSpriteFromResource(string path, bool pointFilter = true)
         {
             Texture2D tex = Resources.Load<Texture2D>(path);
             if (tex == null) return null;
+            if (pointFilter) tex.filterMode = FilterMode.Point;
             return Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
         }
 
         private static Sprite BuildCircleSprite(int size)
         {
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
             float half = size * 0.5f;
             for (int y = 0; y < size; y++)
             {
@@ -1715,8 +1721,7 @@ namespace MagicalGirl2D
                 {
                     float dx = (x - half + 0.5f) / half;
                     float dy = (y - half + 0.5f) / half;
-                    float r = Mathf.Sqrt(dx * dx + dy * dy);
-                    float a = Mathf.Clamp01((1f - r) * half * 0.65f);
+                    float a = (dx * dx + dy * dy <= 0.96f) ? 1f : 0f;
                     tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
                 }
             }
@@ -1724,29 +1729,45 @@ namespace MagicalGirl2D
             return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
         }
 
-        private static Sprite BuildHorizontalGradientSprite(int w, Func<float, float> alphaFn)
+        private static readonly float[,] Bayer4x4 =
         {
-            var tex = new Texture2D(w, 2, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
-            for (int x = 0; x < w; x++)
+            {  0f/16f,  8f/16f,  2f/16f, 10f/16f },
+            { 12f/16f,  4f/16f, 14f/16f,  6f/16f },
+            {  3f/16f, 11f/16f,  1f/16f,  9f/16f },
+            { 15f/16f,  7f/16f, 13f/16f,  5f/16f }
+        };
+
+        private static Sprite BuildBayerDitherGradientSprite(int w, int h, Func<float, float> alphaFn)
+        {
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            for (int y = 0; y < h; y++)
             {
-                var c = new Color(1f, 1f, 1f, Mathf.Clamp01(alphaFn(x / (float)(w - 1))));
-                tex.SetPixel(x, 0, c); tex.SetPixel(x, 1, c);
+                for (int x = 0; x < w; x++)
+                {
+                    float level = Mathf.Clamp01(alphaFn(x / (float)(w - 1)));
+                    // Crisp 4x4 Bayer ordered pixel dither mixed with subtle stepped opacity!
+                    float stepped = Mathf.Floor(level * 4f) / 4f;
+                    float bayer = (level > Bayer4x4[y & 3, x & 3]) ? 1f : 0f;
+                    float a = Mathf.Lerp(stepped, bayer, 0.48f);
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                }
             }
             tex.Apply();
-            return Sprite.Create(tex, new Rect(0, 0, w, 2), new Vector2(0.5f, 0.5f), 100f);
+            return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f);
         }
 
-        private static Sprite BuildRadialGlowSprite(int size)
+        private static Sprite BuildBayerRadialGlowSprite(int size)
         {
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
             float half = size * 0.5f;
             for (int y = 0; y < size; y++)
             {
                 for (int x = 0; x < size; x++)
                 {
-                    float dx = (x - half) / half;
-                    float dy = (y - half) / half;
-                    float a = Mathf.Pow(Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy)), 2.2f);
+                    float dx = (x - half + 0.5f) / half;
+                    float dy = (y - half + 0.5f) / half;
+                    float v = Mathf.Pow(Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy)), 1.9f);
+                    float a = (v > Bayer4x4[y & 3, x & 3]) ? Mathf.Clamp01(v * 1.15f) : 0f;
                     tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
                 }
             }
@@ -1756,45 +1777,63 @@ namespace MagicalGirl2D
 
         private static Sprite BuildHeartSprite(bool filled)
         {
-            const int s = 64;
-            var tex = new Texture2D(s, s, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            string[] rows = filled
+                ? new[]
+                {
+                    "................",
+                    "..OOOO....OOOO..",
+                    ".OGGGGO..OGGGGO.",
+                    "OGWWPPGOOGPPPGO.",
+                    "OGWPPPPPGGPPPPGO",
+                    "OGPPPPPPPPPPPPGO",
+                    "OGPPPPPPPPPPPPGO",
+                    ".OGPPPPPPPPPPGO.",
+                    "..OGPPPPPPPPGO..",
+                    "...OGPPPPPPGO...",
+                    "....OGPPPPGO....",
+                    ".....OGPPGO.....",
+                    "......OGGO......",
+                    ".......OO.......",
+                    "................",
+                    "................"
+                }
+                : new[]
+                {
+                    "................",
+                    "..OOOO....OOOO..",
+                    ".ODDDDO..ODDDDO.",
+                    "OD....DOOD....DO",
+                    "OD.....DD.....DO",
+                    "OD............DO",
+                    "OD............DO",
+                    ".OD..........DO.",
+                    "..OD........DO..",
+                    "...OD......DO...",
+                    "....OD....DO....",
+                    ".....OD..DO.....",
+                    "......ODDO......",
+                    ".......OO.......",
+                    "................",
+                    "................"
+                };
+            const int s = 16;
+            var tex = new Texture2D(s, s, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
             for (int y = 0; y < s; y++)
             {
+                string row = rows[s - 1 - y];
                 for (int x = 0; x < s; x++)
                 {
-                    // Smooth signed heart implicit curve (faceted jewel look!)
-                    float nx = (x / (float)(s - 1) - 0.5f) * 2.55f;
-                    float ny = (y / (float)(s - 1) - 0.44f) * 2.55f;
-                    float a = nx * nx + ny * ny - 1f;
-                    float f = a * a * a - nx * nx * ny * ny * ny;
-
-                    if (f <= 0f)
+                    char c = x < row.Length ? row[x] : '.';
+                    Color col = c switch
                     {
-                        if (filled)
-                        {
-                            // Glossy faceted ruby-rose jewel shading + gold rim
-                            bool rim = f > -0.14f;
-                            float spec = Mathf.Clamp01(1f - Mathf.Sqrt((nx + 0.38f) * (nx + 0.38f) + (ny - 0.35f) * (ny - 0.35f)) * 2.1f);
-                            Color core = Color.Lerp(new Color(0.86f, 0.12f, 0.42f, 1f), new Color(1.0f, 0.46f, 0.72f, 1f), Mathf.Clamp01(ny * 0.5f + 0.6f));
-                            core = Color.Lerp(core, new Color(1f, 0.96f, 0.98f, 1f), spec * 0.85f);
-                            Color col = rim ? new Color(1.0f, 0.86f, 0.44f, 1f) : core;
-                            tex.SetPixel(x, y, col);
-                        }
-                        else
-                        {
-                            bool rim = f > -0.18f;
-                            tex.SetPixel(x, y, rim ? new Color(0.72f, 0.62f, 0.86f, 0.85f) : new Color(0.08f, 0.05f, 0.16f, 0.55f));
-                        }
-                    }
-                    else if (f < 0.06f)
-                    {
-                        float aa = 1f - f / 0.06f;
-                        tex.SetPixel(x, y, new Color(0.16f, 0.04f, 0.12f, aa * 0.9f));
-                    }
-                    else
-                    {
-                        tex.SetPixel(x, y, Color.clear);
-                    }
+                        'O' => new Color(0.10f, 0.04f, 0.16f, 1f),
+                        'G' => new Color(1.00f, 0.86f, 0.42f, 1f),
+                        'P' => new Color(1.00f, 0.28f, 0.58f, 1f),
+                        'W' => new Color(1.00f, 0.94f, 0.98f, 1f),
+                        'D' => new Color(0.54f, 0.44f, 0.70f, 0.90f),
+                        _ => Color.clear
+                    };
+                    tex.SetPixel(x, y, col);
                 }
             }
             tex.Apply();
