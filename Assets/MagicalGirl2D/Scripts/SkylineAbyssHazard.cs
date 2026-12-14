@@ -12,9 +12,9 @@ namespace MagicalGirl2D
         public static SkylineAbyssHazard Instance { get; private set; }
 
         [Header("Abyss Bounds (Inspector Tunable)")]
-        public float abyssStartX = 31.8f;
-        public float abyssEndX = 104.2f;
-        public float abyssTriggerY = -0.55f;
+        public float abyssStartX = 32.1f;
+        public float abyssEndX = 103.8f;
+        public float abyssTriggerY = -1.15f;
         public int fallDamage = 1;
 
         [Header("Safe Rescue Checkpoints (Ordered Left -> Right)")]

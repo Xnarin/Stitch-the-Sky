@@ -35,13 +35,29 @@ namespace MagicalGirl2D
 
             var extRoot = new GameObject(ExtRootName);
 
-            // 1. Trim Zone 1 floor cleanly at X = +31.5 and move RightWall_2D to X = +145.0!
+            // 1. Trim Zone 1 floor AND visual Road/Sidewalk cleanly at X = +31.5 (ZERO phantom floor over the abyss!)
             var floorObj = GameObject.Find("CanyonFloor_Collider2D");
             if (floorObj != null)
             {
                 floorObj.transform.position = new Vector3(-2.5f, -0.5f, 0f);
                 var bc = floorObj.GetComponent<BoxCollider2D>();
                 if (bc != null) bc.size = new Vector2(68.0f, 1.0f); // spans X = -36.5 .. +31.5
+            }
+            // Trim visual RainDampAsphaltRoad & BackSidewalk so they end at EXACTLY X = +31.5 (never jutting out to +46!)
+            string[] zone1FloorVisuals = { "RainDampAsphaltRoad", "BackSidewalk" };
+            foreach (var vName in zone1FloorVisuals)
+            {
+                var vObj = GameObject.Find(vName);
+                if (vObj != null)
+                {
+                    Vector3 vp = vObj.transform.position;
+                    Vector3 vs = vObj.transform.localScale;
+                    const float leftEdge = -46.0f;
+                    const float rightEdge = 31.5f;
+                    vObj.transform.position = new Vector3((leftEdge + rightEdge) * 0.5f, vp.y, vp.z);
+                    vObj.transform.localScale = new Vector3(rightEdge - leftEdge, vs.y, vs.z);
+                    EditorUtility.SetDirty(vObj);
+                }
             }
             var rightWall = GameObject.Find("RightWall_2D");
             if (rightWall != null)
@@ -80,7 +96,7 @@ namespace MagicalGirl2D
             Material neonCyanMat = CreateSimplePixelMat("Stage1_NeonCyan", new Color(0.32f, 0.94f, 1f), new Color(0.35f, 1.75f, 2.2f));
             Material neonPinkMat = CreateSimplePixelMat("Stage1_NeonPink", new Color(1f, 0.36f, 0.78f), new Color(2.0f, 0.38f, 1.35f));
             Material neonGoldMat = CreateSimplePixelMat("Stage1_NeonGold", new Color(1f, 0.84f, 0.34f), new Color(2.0f, 1.45f, 0.30f));
-            Material abyssMistMat = CreateSimplePixelMat("Stage1_AbyssMist", new Color(0.32f, 0.05f, 0.22f), new Color(1.25f, 0.14f, 0.52f));
+            Material abyssMistMat = CreateSimplePixelMat("Stage1_AbyssMist", new Color(0.05f, 0.02f, 0.10f), new Color(0.14f, 0.02f, 0.12f));
 
             GameObject SpawnTokyo(string fbxName, Transform parent, Vector3 pos, float rotY, Vector3 scale)
             {
@@ -107,23 +123,40 @@ namespace MagicalGirl2D
             var abyssGo = new GameObject("SkylineAbyssHazard");
             abyssGo.transform.SetParent(extRoot.transform, false);
             var hazard = abyssGo.AddComponent<SkylineAbyssHazard>();
-            hazard.abyssStartX = 31.8f;
-            hazard.abyssEndX = 104.2f;
-            hazard.abyssTriggerY = -0.55f;
+            hazard.abyssStartX = 32.1f;
+            hazard.abyssEndX = 103.8f;
+            hazard.abyssTriggerY = -1.15f;
             hazard.fallDamage = 1;
+
+            // Glowing Crimson-Gold Cliff Caution Curb right at X = +31.5 so the drop-off is 100% unmistakable!
+            var cliffCurb = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            cliffCurb.name = "AbyssCliffEdgeCurb";
+            UnityEngine.Object.DestroyImmediate(cliffCurb.GetComponent<Collider>());
+            cliffCurb.transform.SetParent(abyssGo.transform, false);
+            cliffCurb.transform.position = new Vector3(31.42f, 0.04f, 0.6f);
+            cliffCurb.transform.localScale = new Vector3(0.28f, 0.14f, 8.8f);
+            cliffCurb.GetComponent<MeshRenderer>().sharedMaterial = neonPinkMat;
+
+            var cliffWall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            cliffWall.name = "AbyssCliffDropFace";
+            UnityEngine.Object.DestroyImmediate(cliffWall.GetComponent<Collider>());
+            cliffWall.transform.SetParent(abyssGo.transform, false);
+            cliffWall.transform.position = new Vector3(31.15f, -2.2f, 0.6f);
+            cliffWall.transform.localScale = new Vector3(0.70f, 4.4f, 8.8f);
+            cliffWall.GetComponent<MeshRenderer>().sharedMaterial = concreteMat;
 
             var mistPlane = GameObject.CreatePrimitive(PrimitiveType.Cube);
             mistPlane.name = "AbyssNightmareMist_Visual";
             UnityEngine.Object.DestroyImmediate(mistPlane.GetComponent<Collider>());
             mistPlane.transform.SetParent(abyssGo.transform, false);
-            mistPlane.transform.position = new Vector3(68.0f, -2.0f, 1.8f);
-            mistPlane.transform.localScale = new Vector3(74.0f, 0.45f, 16.0f);
+            mistPlane.transform.position = new Vector3(68.0f, -4.6f, 1.8f);
+            mistPlane.transform.localScale = new Vector3(72.6f, 0.45f, 16.0f);
             mistPlane.GetComponent<MeshRenderer>().sharedMaterial = abyssMistMat;
 
             for (float mx = 38f; mx <= 98f; mx += 15f)
             {
-                AddPointLight(abyssGo.transform, $"AbyssGlowLight_{mx:F0}", new Vector3(mx, -0.35f, -0.5f),
-                    new Color(1.0f, 0.20f, 0.50f), 8.5f, 10.5f);
+                AddPointLight(abyssGo.transform, $"AbyssGlowLight_{mx:F0}", new Vector3(mx, -2.6f, -0.5f),
+                    new Color(0.85f, 0.12f, 0.36f), 4.2f, 8.5f);
             }
 
             // ==================================================================
