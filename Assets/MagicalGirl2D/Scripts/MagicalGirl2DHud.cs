@@ -445,18 +445,20 @@ namespace MagicalGirl2D
                 if (_titleGroup != null) _titleGroup.alpha = Mathf.MoveTowards(_titleGroup.alpha, 1f, dt * 2.6f);
                 if (_titleLogoRt != null)
                 {
-                    float bob = Mathf.Sin(t * 2.0f) * 7f;
-                    _titleLogoRt.anchoredPosition = new Vector2(105f, 200f + bob);
+                    float bob = Mathf.Sin(t * 2.1f) * 7f;
+                    _titleLogoRt.anchoredPosition = new Vector2(90f, 198f + bob);
                 }
                 if (_titleLogoGlowImg != null)
                 {
-                    float pulse = 0.22f + 0.10f * Mathf.Sin(t * 2.5f);
-                    _titleLogoGlowImg.color = new Color(0.85f, 0.56f, 1.0f, pulse);
+                    float pulse = 0.24f + 0.12f * Mathf.Sin(t * 2.8f);
+                    Color cyberGlow = Color.Lerp(new Color(1.0f, 0.18f, 0.66f, pulse), new Color(0.08f, 0.94f, 1.0f, pulse), 0.5f + 0.5f * Mathf.Sin(t * 1.6f));
+                    _titleLogoGlowImg.color = cyberGlow;
                 }
                 if (_titlePromptTxt != null)
                 {
-                    float blink = 0.45f + 0.55f * Mathf.Sin(t * 3.4f);
-                    _titlePromptTxt.color = new Color(0.82f, 0.90f, 1.0f, blink * 0.85f);
+                    float blink = 0.50f + 0.50f * Mathf.Sin(t * 3.8f);
+                    Color pc = Color.Lerp(new Color(0.45f, 0.98f, 1.0f), new Color(1.0f, 0.45f, 0.86f), 0.5f + 0.5f * Mathf.Sin(t * 2.2f));
+                    _titlePromptTxt.color = new Color(pc.r, pc.g, pc.b, blink * 0.95f);
                 }
                 if (_controlsCardGroup != null && _controlsCardGroup.gameObject.activeSelf)
                 {
@@ -1046,51 +1048,51 @@ namespace MagicalGirl2D
         // ----------------------------------------------------------------------
         private void BuildGothicBossBar(RectTransform parent)
         {
-            // Aspect 1200x303 -> grand 920 x 232 centered at bottom!
+            // Aspect 322x93 -> grand 860 x 248 Cyber-Magical Boss Visor centered at bottom!
             var go = CreateUiObject("GothicBossBar", parent);
             var rt = go.GetComponent<RectTransform>();
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f);
             rt.pivot = new Vector2(0.5f, 0f);
-            rt.anchoredPosition = new Vector2(0f, 18f);
-            rt.sizeDelta = new Vector2(920f, 232f);
+            rt.anchoredPosition = new Vector2(0f, 14f);
+            rt.sizeDelta = new Vector2(860f, 248f);
             _bossGroup = go.AddComponent<CanvasGroup>();
 
-            // Painted Gothic Crown & Scissor Finial Frame base
+            // Cyber-Magical Winged Boss Visor Frame
             var frameGo = CreateUiObject("BossOrnateFrame", rt);
             StretchFull(frameGo);
             var frameImg = frameGo.AddComponent<Image>();
             frameImg.sprite = _bossFrameSpr;
             frameImg.raycastTarget = false;
 
-            // Boss HP Fill & Delayed Gold Drain sitting INSIDE dark gothic gold-trimmed trough!
+            // Boss HP Fill & Delayed Neon Drain sitting pixel-perfect INSIDE recessed cyber trough!
             var trackGo = CreateUiObject("BossHpTrack", rt);
             var tRt = trackGo.GetComponent<RectTransform>();
-            tRt.anchorMin = new Vector2(0.162f, 0.368f);
-            tRt.anchorMax = new Vector2(0.838f, 0.464f);
+            tRt.anchorMin = new Vector2(0.186f, 0.436f);
+            tRt.anchorMax = new Vector2(0.814f, 0.558f);
             tRt.offsetMin = tRt.offsetMax = Vector2.zero;
 
-            _bossDrainImg = CreateFilledBar(tRt, "BossDrain", new Color(1f, 0.92f, 0.56f));
-            _bossFillImg = CreateFilledBar(tRt, "BossFill", new Color(0.92f, 0.16f, 0.38f));
+            _bossDrainImg = CreateFilledBar(tRt, "BossDrain", new Color(1f, 0.92f, 0.48f));
+            _bossFillImg = CreateFilledBar(tRt, "BossFill", new Color(1.0f, 0.15f, 0.48f));
             AddBarGloss(tRt);
 
-            // 50% Phase Enrage Golden Divider Notch
+            // 50% Phase Enrage Electric Cyan-Gold Divider Notch
             var notch = CreateUiObject("Phase50Notch", tRt);
             var nRt = notch.GetComponent<RectTransform>();
             nRt.anchorMin = new Vector2(0.5f, 0f); nRt.anchorMax = new Vector2(0.5f, 1f);
             nRt.sizeDelta = new Vector2(3f, 0f);
-            var nImg = notch.AddComponent<Image>(); nImg.color = new Color(1f, 0.92f, 0.56f, 0.92f); nImg.raycastTarget = false;
+            var nImg = notch.AddComponent<Image>(); nImg.color = new Color(0.25f, 0.96f, 1.0f, 0.96f); nImg.raycastTarget = false;
 
-            // Boss Name (left) & State Tag (right) cleanly separated below the bar!
-            _bossNameTxt = CreateOutlinedText(rt, "BossName", "NIGHTMARE MARIONETTE EMPRESS", 17, TextAnchor.MiddleLeft, new Color(1f, 0.93f, 0.78f));
+            // Boss Name (left) & State Tag (right) cleanly positioned beneath cyber visor with generous gap!
+            _bossNameTxt = CreateOutlinedText(rt, "BossName", "NIGHTMARE MARIONETTE EMPRESS", 15, TextAnchor.MiddleLeft, new Color(1f, 0.84f, 0.96f));
             _bossNameTxt.fontStyle = FontStyle.Bold;
-            _bossNameTxt.rectTransform.anchorMin = new Vector2(0.155f, 0.05f);
-            _bossNameTxt.rectTransform.anchorMax = new Vector2(0.50f, 0.21f);
+            _bossNameTxt.rectTransform.anchorMin = new Vector2(0.13f, 0.08f);
+            _bossNameTxt.rectTransform.anchorMax = new Vector2(0.49f, 0.22f);
             _bossNameTxt.rectTransform.offsetMin = _bossNameTxt.rectTransform.offsetMax = Vector2.zero;
 
-            _bossStateTxt = CreateOutlinedText(rt, "BossState", "", 17, TextAnchor.MiddleRight, new Color(0.45f, 0.96f, 1f));
+            _bossStateTxt = CreateOutlinedText(rt, "BossState", "", 15, TextAnchor.MiddleRight, new Color(0.25f, 0.96f, 1f));
             _bossStateTxt.fontStyle = FontStyle.Bold;
-            _bossStateTxt.rectTransform.anchorMin = new Vector2(0.53f, 0.05f);
-            _bossStateTxt.rectTransform.anchorMax = new Vector2(0.845f, 0.21f);
+            _bossStateTxt.rectTransform.anchorMin = new Vector2(0.52f, 0.08f);
+            _bossStateTxt.rectTransform.anchorMax = new Vector2(0.87f, 0.22f);
             _bossStateTxt.rectTransform.offsetMin = _bossStateTxt.rectTransform.offsetMax = Vector2.zero;
 
             go.SetActive(false);
@@ -1595,52 +1597,64 @@ namespace MagicalGirl2D
             slImg.color = new Color(0.03f, 0.02f, 0.09f, 0.88f);
             slImg.raycastTarget = false;
 
-            // Ambient celestial glow behind sculpted Title Logo
+            // Ambient cyber-neon pink/cyan glow behind the Magical Cyberpunk Title Logo
             var glowGo = CreateUiObject("LogoHalo", go.GetComponent<RectTransform>());
             var gRt = glowGo.GetComponent<RectTransform>();
             gRt.anchorMin = gRt.anchorMax = new Vector2(0f, 0.5f);
             gRt.pivot = new Vector2(0f, 0.5f);
-            gRt.anchoredPosition = new Vector2(40f, 200f);
-            gRt.sizeDelta = new Vector2(880f, 440f);
+            gRt.anchoredPosition = new Vector2(24f, 198f);
+            gRt.sizeDelta = new Vector2(920f, 520f);
             _titleLogoGlowImg = glowGo.AddComponent<Image>();
             _titleLogoGlowImg.sprite = _radialGlowSpr;
-            _titleLogoGlowImg.color = new Color(0.85f, 0.56f, 1.0f, 0.28f);
+            _titleLogoGlowImg.color = new Color(1.0f, 0.20f, 0.68f, 0.34f);
             _titleLogoGlowImg.raycastTarget = false;
 
-            // Bespoke Sculpted "STITCH THE SKY" Painted Title Logo (1200x402 -> 760x255!)
+            // Bespoke Magical Girl x Neon Cyberpunk "STITCH THE SKY" Pixel Title Logo (342x175 -> 740x380!)
             var logoGo = CreateUiObject("TitleLogoArt", go.GetComponent<RectTransform>());
             _titleLogoRt = logoGo.GetComponent<RectTransform>();
             _titleLogoRt.anchorMin = _titleLogoRt.anchorMax = new Vector2(0f, 0.5f);
             _titleLogoRt.pivot = new Vector2(0f, 0.5f);
-            _titleLogoRt.anchoredPosition = new Vector2(105f, 200f);
-            _titleLogoRt.sizeDelta = new Vector2(760f, 255f);
+            _titleLogoRt.anchoredPosition = new Vector2(90f, 198f);
+            _titleLogoRt.sizeDelta = new Vector2(740f, 380f);
             var logoImg = logoGo.AddComponent<Image>();
             logoImg.sprite = _logoSpr;
             logoImg.preserveAspect = true;
             logoImg.raycastTarget = false;
 
-            // Poetic Korean Tagline cleanly centered beneath Logo
-            var tagTxt = CreateOutlinedText(go.GetComponent<RectTransform>(), "Subtitle", "— 밤하늘을 꿰매는 마법소녀 인형술사 · STAGE 1 —", 24, TextAnchor.MiddleCenter, new Color(0.88f, 0.94f, 1.0f));
+            // Neon Cyan-Pink Cyber Divider Line beneath Logo
+            var cyberDiv = CreateUiObject("TitleCyberLine", go.GetComponent<RectTransform>());
+            var cdRt = cyberDiv.GetComponent<RectTransform>();
+            cdRt.anchorMin = cdRt.anchorMax = new Vector2(0f, 0.5f);
+            cdRt.pivot = new Vector2(0f, 0.5f);
+            cdRt.anchoredPosition = new Vector2(160f, 14f);
+            cdRt.sizeDelta = new Vector2(600f, 4f);
+            var cdImg = cyberDiv.AddComponent<Image>();
+            cdImg.sprite = _gradCenterFadeSpr;
+            cdImg.color = new Color(0.18f, 0.96f, 1.0f, 0.92f);
+            cdImg.raycastTarget = false;
+
+            // Cyber-Magical Korean Tagline cleanly centered beneath Logo
+            var tagTxt = CreateOutlinedText(go.GetComponent<RectTransform>(), "Subtitle", "◆  네온 밤하늘을 꿰매는 마법소녀 · CYBER-MAGIC STAGE 1  ◆", 21, TextAnchor.MiddleCenter, new Color(0.46f, 0.98f, 1.0f));
             tagTxt.fontStyle = FontStyle.Bold;
             tagTxt.rectTransform.anchorMin = tagTxt.rectTransform.anchorMax = new Vector2(0f, 0.5f);
             tagTxt.rectTransform.pivot = new Vector2(0f, 0.5f);
-            tagTxt.rectTransform.anchoredPosition = new Vector2(105f, 46f);
-            tagTxt.rectTransform.sizeDelta = new Vector2(760f, 42f);
+            tagTxt.rectTransform.anchoredPosition = new Vector2(90f, -14f);
+            tagTxt.rectTransform.sizeDelta = new Vector2(740f, 38f);
 
-            // Sculpted Ornate Ribbon Buttons (ui_btn_ornate.png!)
-            CreateOrnateRibbonButton(go.GetComponent<RectTransform>(), "StartGameBtn", "▶   게임 시작", new Vector2(0f, 0.5f), new Vector2(450f, 102f), 29,
-                new Color(1f, 0.96f, 0.80f), TriggerStartGame, anchoredOffset: new Vector2(260f, -72f), pivot: new Vector2(0f, 0.5f));
+            // Cyber-Magical Neon Hex Buttons (ui_btn_ornate.png!)
+            CreateOrnateRibbonButton(go.GetComponent<RectTransform>(), "StartGameBtn", "▶   게임 시작", new Vector2(0f, 0.5f), new Vector2(460f, 98f), 28,
+                new Color(1f, 0.96f, 0.86f), TriggerStartGame, anchoredOffset: new Vector2(230f, -104f), pivot: new Vector2(0f, 0.5f));
 
-            var ctrlBtn = CreateOrnateRibbonButton(go.GetComponent<RectTransform>(), "ControlsBtn", "조작 가이드", new Vector2(0f, 0.5f), new Vector2(380f, 86f), 23,
-                new Color(0.82f, 0.96f, 1f), ToggleTitleControls, anchoredOffset: new Vector2(295f, -184f), pivot: new Vector2(0f, 0.5f));
+            var ctrlBtn = CreateOrnateRibbonButton(go.GetComponent<RectTransform>(), "ControlsBtn", "◆  조작 가이드", new Vector2(0f, 0.5f), new Vector2(390f, 84f), 22,
+                new Color(0.46f, 0.98f, 1f), ToggleTitleControls, anchoredOffset: new Vector2(265f, -210f), pivot: new Vector2(0f, 0.5f));
             _controlsBtnTxt = ctrlBtn.GetComponentInChildren<Text>();
 
-            // Bottom subtle prompt
-            _titlePromptTxt = CreateOutlinedText(go.GetComponent<RectTransform>(), "PressPrompt", "PRESS  [ENTER]  OR  [SPACE]  TO BEGIN", 19, TextAnchor.MiddleCenter, new Color(0.80f, 0.90f, 1f, 0.85f));
+            // Bottom electric cyber prompt
+            _titlePromptTxt = CreateOutlinedText(go.GetComponent<RectTransform>(), "PressPrompt", "★  PRESS  [ENTER]  OR  [SPACE]  TO START  ★", 19, TextAnchor.MiddleCenter, new Color(1.0f, 0.62f, 0.90f, 0.95f));
             _titlePromptTxt.rectTransform.anchorMin = _titlePromptTxt.rectTransform.anchorMax = new Vector2(0f, 0f);
             _titlePromptTxt.rectTransform.pivot = new Vector2(0f, 0f);
-            _titlePromptTxt.rectTransform.anchoredPosition = new Vector2(105f, 44f);
-            _titlePromptTxt.rectTransform.sizeDelta = new Vector2(760f, 36f);
+            _titlePromptTxt.rectTransform.anchoredPosition = new Vector2(90f, 40f);
+            _titlePromptTxt.rectTransform.sizeDelta = new Vector2(740f, 36f);
 
             // Right-side Painted Grimoire Controls Card (hidden until clicked!)
             BuildTitleControlsGrimoire(go.GetComponent<RectTransform>());
@@ -1661,10 +1675,10 @@ namespace MagicalGirl2D
             img.sprite = _modalFrameSpr;
             img.raycastTarget = false;
 
-            var title = CreateOutlinedText(rt, "Title", "★  조작 가이드  ★", 28, TextAnchor.MiddleCenter, new Color(1f, 0.90f, 0.52f));
+            var title = CreateOutlinedText(rt, "Title", "★  CYBER-MAGIC 가이드  ★", 25, TextAnchor.MiddleCenter, new Color(0.45f, 0.98f, 1.0f));
             title.fontStyle = FontStyle.Bold;
-            title.rectTransform.anchorMin = new Vector2(0.14f, 0.74f);
-            title.rectTransform.anchorMax = new Vector2(0.86f, 0.82f);
+            title.rectTransform.anchorMin = new Vector2(0.12f, 0.77f);
+            title.rectTransform.anchorMax = new Vector2(0.88f, 0.85f);
             title.rectTransform.offsetMin = title.rectTransform.offsetMax = Vector2.zero;
 
             string body =
@@ -1695,7 +1709,7 @@ namespace MagicalGirl2D
                 _controlsCardGroup.gameObject.SetActive(_showControlsOnTitle);
                 _controlsCardGroup.alpha = 0f;
             }
-            if (_controlsBtnTxt != null) _controlsBtnTxt.text = _showControlsOnTitle ? "×  가이드 닫기" : "조작 가이드";
+            if (_controlsBtnTxt != null) _controlsBtnTxt.text = _showControlsOnTitle ? "×  가이드 닫기" : "◆  조작 가이드";
         }
 
         // ======================================================================
