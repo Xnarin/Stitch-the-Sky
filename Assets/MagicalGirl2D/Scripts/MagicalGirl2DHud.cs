@@ -1,16 +1,18 @@
+using System;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.UI;
 
 namespace MagicalGirl2D
 {
     /// <summary>
-    /// v4.0 Studio-Grade Game UX/UI & Illustrated Cut-In System for "Stitch the Sky"!
-    /// - Uniform 1280x720 responsive virtual scaling (bold, crisp proportions at 720p, 1080p, 1440p, WebGL!).
-    /// - Smooth translucent obsidian-glass gradients, glowing hairline accents & radial ambient halos (ZERO flat boxy IMGUI!).
-    /// - Full-Bleed Atmospheric Title Screen showcasing bespoke Emblem Crest (ui_title_emblem) + glowing Tokyo alley behind!
-    /// - Full-Width Illustrated Anime Ultimate Cut-In Splash (ui_ultimate_cutin) with kinetic light-sweep & speedlines!
-    /// - Modern SANABI x Persona-inspired Top-Left Hero Cluster, Floating Style Rank Stamp, Sleek Top Objective Ribbon,
-    ///   Grand Boss Empress Bar, Victory/Defeat Cinemas, and Glass Result Modal!
+    /// v5.0 Commercial-Grade Native Unity uGUI Canvas UI System for "Stitch the Sky"!
+    /// ZERO OnGUI boxes! Built entirely with Unity Canvas (1920x1080 CanvasScaler),
+    /// bespoke hand-painted ornamental UI graphic assets, circular portrait masking,
+    /// interactive hover-scaling ribbon buttons, smooth CanvasGroup fades,
+    /// full-width illustrated anime Ultimate splash, and Gothic Baroque Boss Bar!
     /// </summary>
     public class MagicalGirl2DHud : MonoBehaviour
     {
@@ -22,32 +24,122 @@ namespace MagicalGirl2D
 
         private MagicalGirl2DController _player;
 
-        // Bespoke studio artworks loaded from Resources
-        private Texture2D _titleEmblemTex;
+        // ======================================================================
+        // BESPOKE PAINTED ART ASSETS (Resources/UI)
+        // ======================================================================
+        private Sprite _logoSpr;
+        private Sprite _emblemSpr;
+        private Sprite _heroFrameSpr;
+        private Sprite _bossFrameSpr;
+        private Sprite _btnPlaqueSpr;
+        private Sprite _modalFrameSpr;
         private Texture2D _ultimateCutInTex;
-        private Texture2D _mandalaGlowTex;
 
-        // Smooth procedural gradient & glow UI textures + crisp pixel icons
-        private Texture2D _whiteTex;
-        private Texture2D _gradRightFadeTex;   // Opaque left -> transparent right
-        private Texture2D _gradCenterFadeTex;  // Transparent edges -> dark center -> transparent edges
-        private Texture2D _gradLeftFadeTex;    // Transparent left -> opaque right
-        private Texture2D _gradVertGlassTex;   // Top highlight -> deep obsidian glass
-        private Texture2D _radialGlowTex;      // Soft radial bloom halo
-        private Texture2D _barShimmerTex;      // Diagonal glossy bar highlight
-        private Texture2D _heartFullTex;
-        private Texture2D _heartEmptyTex;
-        private Texture2D _starIconTex;
-        private Texture2D _wingIconTex;
-        private Texture2D _crownIconTex;
+        // Smooth procedural gradient & circle mask sprites
+        private Sprite _whiteSpr;
+        private Sprite _circleSpr;
+        private Sprite _gradRightFadeSpr;
+        private Sprite _gradLeftFadeSpr;
+        private Sprite _gradCenterFadeSpr;
+        private Sprite _radialGlowSpr;
+        private Sprite _heartFullSpr;
+        private Sprite _heartEmptySpr;
+        private Font _uiFont;
 
-        // Smooth delayed-drain & bounce state
-        private float _heroHpDrain = 1f;
-        private float _heroSilkSmooth;
-        private float _rankBounceTimer;
-        private int _lastComboHits;
+        // ======================================================================
+        // NATIVE uGUI CANVAS HIERARCHY REFERENCES
+        // ======================================================================
+        private Canvas _canvas;
+        private CanvasGroup _gameplayGroup;
 
-        // World-space Hero Micro-HP Bar
+        // 0. Backdrops (Ultimate Cosmos / Defeat Dim / White Impact Flash)
+        private GameObject _ultBackdropObj;
+        private Image _ultDimImg;
+        private RectTransform _ultTopBar, _ultBotBar;
+        private GameObject _defeatBackdropObj;
+        private Image _defeatDimImg;
+        private RectTransform _defeatTopBar, _defeatBotBar;
+        private Image _whiteFlashImg;
+
+        // 1. Title Screen
+        private CanvasGroup _titleGroup;
+        private RectTransform _titleLogoRt;
+        private Image _titleLogoGlowImg;
+        private Text _titlePromptTxt;
+        private CanvasGroup _controlsCardGroup;
+        private Text _controlsBtnTxt;
+
+        // 2. Top-Left Painted Hero HUD Medallion & Bars
+        private RawImage _heroPortraitImg;
+        private Image _heroMedallionGlowImg;
+        private Image _heroHpDrainImg;
+        private Image _heroHpFillImg;
+        private Text _heroHpTxt;
+        private Image _heroSilkFillImg;
+        private Text _heroSilkTxt;
+        private Text _heroSubStatusTxt;
+        private Image[] _heroHeartImgs;
+
+        // 3. Top-Center Minimal Objective Whisper
+        private CanvasGroup _objGroup;
+        private Image _objTopLine;
+        private Text _objTitleTxt;
+        private Text _objSubTxt;
+
+        // 4. Top-Right Floating Style Rank
+        private CanvasGroup _rankGroup;
+        private RectTransform _rankLetterRt;
+        private Image _rankGlowImg;
+        private Text _rankLetterTxt;
+        private Text _rankHitsTxt;
+
+        // 5. Edge Navigation Cue
+        private CanvasGroup _navGroup;
+        private RectTransform _navRt;
+        private Image _navBgImg;
+        private Text _navTxt;
+
+        // 6. Bottom-Center Painted Gothic Boss Health Bar
+        private CanvasGroup _bossGroup;
+        private Image _bossDrainImg;
+        private Image _bossFillImg;
+        private Text _bossNameTxt;
+        private Text _bossStateTxt;
+
+        // 7. Floating Action Toast
+        private CanvasGroup _toastGroup;
+        private Text _toastTxt;
+
+        // 8. Full-Width Illustrated Anime Ultimate Splash
+        private CanvasGroup _ultSplashGroup;
+        private RectTransform _ultSplashBandRt;
+        private RawImage _ultSplashArtImg;
+        private RectTransform _ultSplashSweepRt;
+        private Text _ultSplashTitleTxt;
+        private Text _ultSplashSubTxt;
+
+        // 9. Sleek Cut-In Ribbon (Transform / Boss Warning)
+        private CanvasGroup _cutInGroup;
+        private RectTransform _cutInBandRt;
+        private Image _cutInTopLine, _cutInBotLine;
+        private RawImage _cutInPortraitImg;
+        private Text _cutInTitleTxt;
+        private Text _cutInSubTxt;
+
+        // 10. Dramatic Victory / Defeat Center Banner
+        private CanvasGroup _bannerGroup;
+        private Image _bannerTopLine, _bannerBotLine;
+        private Text _bannerTitleTxt;
+        private Text _bannerSubTxt;
+
+        // 11. Painted Celestial Grimoire Result Modal
+        private CanvasGroup _resultGroup;
+        private RectTransform _resultCardRt;
+        private Text _resultHeaderTxt;
+        private Text _resultRankTxt;
+        private Text _resultDetailsTxt;
+
+        // World-Space Hero Micro-HP Bar
         private GameObject _worldBarRoot;
         private SpriteRenderer _worldBarBg;
         private SpriteRenderer _worldBarDrain;
@@ -55,16 +147,17 @@ namespace MagicalGirl2D
         private float _worldBarHighlightTimer;
         private int _lastPlayerHp = -1;
 
-        // Title Screen State
+        // ======================================================================
+        // RUNTIME STATE
+        // ======================================================================
         private bool _titleVisible;
         private bool _showControlsOnTitle;
-        private float _titleFade;
-        private System.Action _onStartGameClicked;
+        private Action _onStartGameClicked;
 
-        // Stage Objective / Nav Arrow / Boss / Cut-In / Ultimate Splash / Victory / Defeat / Result State
-        private string _objectiveTitle = "";
-        private string _objectiveSub = "";
-        private Color _objectiveAccent = new Color(0.42f, 0.94f, 1.0f, 1f);
+        private float _heroHpDrain = 1f;
+        private float _heroSilkSmooth;
+        private float _rankBounceTimer;
+        private int _lastComboHits;
 
         private int _navArrowDir;
         private string _navArrowLabel = "";
@@ -78,42 +171,20 @@ namespace MagicalGirl2D
         private bool _bossStaggered;
 
         private float _ultimateDimAlpha;
+        private float _defeatDimAlpha;
         private float _whiteImpactFlashAlpha;
 
-        // Illustrated Anime Ultimate Splash state
         private float _ultSplashTimer;
         private float _ultSplashDuration = 1.15f;
-        private string _ultSplashTitle = "";
-        private string _ultSplashSub = "";
-
-        private bool _victoryBannerVisible;
-        private string _victoryTitle = "";
-        private string _victorySub = "";
-
-        private float _defeatDimAlpha;
-        private bool _defeatBannerVisible;
-        private string _defeatTitle = "";
-        private string _defeatSub = "";
 
         private float _cutInTimer;
         private float _cutInDuration = 0.85f;
-        private string _cutInTitle = "";
-        private string _cutInSub = "";
-        private Color _cutInAccent = new Color(1f, 0.52f, 0.90f, 1f);
-        private Texture2D _cutInPortrait;
+
+        private bool _victoryBannerVisible;
+        private bool _defeatBannerVisible;
 
         private bool _resultVisible;
-        private bool _resultCleared;
-        private string _resultRank = "S";
-        private string _resultDetails = "";
-        private System.Action _onRetryClicked;
-
-        private GUIStyle _labelStyle;
-        private GUIStyle _boldStyle;
-        private GUIStyle _centerStyle;
-        private GUIStyle _rightStyle;
-        private GUIStyle _logoStyle;
-        private GUIStyle _rankStyle;
+        private Action _onRetryClicked;
 
         public bool IsTitleScreenOpen => _titleVisible;
 
@@ -145,8 +216,9 @@ namespace MagicalGirl2D
                 return;
             }
             Instance = this;
-            LoadBespokeArt();
-            BuildUiTextures();
+            LoadAssetsAndBuildSprites();
+            EnsureEventSystem();
+            BuildNativeCanvasUi();
         }
 
         private void OnDestroy()
@@ -155,29 +227,41 @@ namespace MagicalGirl2D
             if (_worldBarRoot != null) Destroy(_worldBarRoot);
         }
 
-        private void LoadBespokeArt()
-        {
-            _titleEmblemTex = Resources.Load<Texture2D>("UI/ui_title_emblem");
-            _ultimateCutInTex = Resources.Load<Texture2D>("UI/ui_ultimate_cutin");
-            _mandalaGlowTex = Resources.Load<Texture2D>("VFX/vfx_ultimate_mandala_hd");
-        }
-
         // ======================================================================
-        // PUBLIC API
+        // PUBLIC API (100% COMPATIBLE WITH STAGE1DIRECTOR / CONTROLLER / BOSS)
         // ======================================================================
 
-        public void ShowTitleScreen(System.Action onStart)
+        public void ShowTitleScreen(Action onStart)
         {
             _titleVisible = true;
             _showControlsOnTitle = false;
-            _titleFade = 0f;
             _onStartGameClicked = onStart;
+            if (_titleGroup != null)
+            {
+                _titleGroup.gameObject.SetActive(true);
+                _titleGroup.alpha = 0f;
+                _titleGroup.blocksRaycasts = true;
+                _titleGroup.interactable = true;
+            }
+            if (_controlsCardGroup != null)
+            {
+                _controlsCardGroup.alpha = 0f;
+                _controlsCardGroup.gameObject.SetActive(false);
+            }
+            if (_controlsBtnTxt != null) _controlsBtnTxt.text = "조작 가이드";
         }
 
         public void HideTitleScreen()
         {
             _titleVisible = false;
             _onStartGameClicked = null;
+            if (_titleGroup != null)
+            {
+                _titleGroup.alpha = 0f;
+                _titleGroup.blocksRaycasts = false;
+                _titleGroup.interactable = false;
+                _titleGroup.gameObject.SetActive(false);
+            }
         }
 
         public void SetUltimateOverlay(float dimAlpha, float whiteFlashAlpha = 0f)
@@ -188,40 +272,57 @@ namespace MagicalGirl2D
 
         public void TriggerUltimateSplash(string title, string sub, float duration = 1.15f)
         {
-            if (_ultimateCutInTex == null) _ultimateCutInTex = Resources.Load<Texture2D>("UI/ui_ultimate_cutin");
-            _ultSplashTitle = title;
-            _ultSplashSub = sub;
+            if (_ultSplashArtImg != null && _ultimateCutInTex != null) _ultSplashArtImg.texture = _ultimateCutInTex;
+            if (_ultSplashTitleTxt != null) _ultSplashTitleTxt.text = title;
+            if (_ultSplashSubTxt != null) _ultSplashSubTxt.text = sub;
             _ultSplashDuration = Mathf.Max(0.45f, duration);
             _ultSplashTimer = _ultSplashDuration;
+            if (_ultSplashGroup != null) _ultSplashGroup.gameObject.SetActive(true);
         }
 
         public void SetVictoryBanner(bool visible, string title = "", string sub = "")
         {
             _victoryBannerVisible = visible;
-            _victoryTitle = title;
-            _victorySub = sub;
+            if (visible) ShowCenterBanner(title, sub, new Color(1.0f, 0.88f, 0.36f), new Color(0.55f, 0.96f, 1.0f));
+            else if (!_defeatBannerVisible && _bannerGroup != null) _bannerGroup.gameObject.SetActive(false);
         }
 
         public void SetDefeatOverlay(float dimAlpha, bool showBanner, string title = "", string sub = "")
         {
             _defeatDimAlpha = Mathf.Clamp01(dimAlpha);
             _defeatBannerVisible = showBanner;
-            if (!string.IsNullOrEmpty(title)) _defeatTitle = title;
-            if (!string.IsNullOrEmpty(sub)) _defeatSub = sub;
+            if (showBanner)
+            {
+                ShowCenterBanner(
+                    string.IsNullOrEmpty(title) ? "SILK SEVERED..." : title,
+                    string.IsNullOrEmpty(sub) ? "마법의 실이 끊어져 쓰러졌습니다..." : sub,
+                    new Color(1.0f, 0.32f, 0.50f),
+                    new Color(0.92f, 0.82f, 0.96f));
+            }
+            else if (!_victoryBannerVisible && _bannerGroup != null)
+            {
+                _bannerGroup.gameObject.SetActive(false);
+            }
         }
 
         public void SetObjective(string title, string sub = "", Color? accent = null)
         {
-            _objectiveTitle = title ?? "";
-            _objectiveSub = sub ?? "";
-            _objectiveAccent = accent ?? new Color(0.42f, 0.94f, 1.0f, 1f);
+            Color acc = accent ?? new Color(0.45f, 0.94f, 1.0f, 1f);
+            bool has = !string.IsNullOrEmpty(title);
+            if (_objGroup != null) _objGroup.gameObject.SetActive(has);
+            if (_objTitleTxt != null) { _objTitleTxt.text = title ?? ""; _objTitleTxt.color = acc; }
+            if (_objSubTxt != null) _objSubTxt.text = sub ?? "";
+            if (_objTopLine != null) _objTopLine.color = acc;
         }
 
         public void SetNavigationArrow(int dirSign, string label, Color? accent = null)
         {
             _navArrowDir = dirSign;
             _navArrowLabel = label ?? "";
-            _navArrowColor = accent ?? new Color(1f, 0.86f, 0.28f, 1f);
+            _navArrowColor = accent ?? new Color(1f, 0.86f, 0.30f, 1f);
+            bool vis = dirSign != 0 && !string.IsNullOrEmpty(label);
+            if (_navGroup != null) _navGroup.gameObject.SetActive(vis);
+            if (_navTxt != null) { _navTxt.text = _navArrowLabel; _navTxt.color = _navArrowColor; }
         }
 
         public void SetBossBar(bool active, string bossName, float hp01, bool shielded, bool staggered)
@@ -232,35 +333,80 @@ namespace MagicalGirl2D
             _bossShielded = shielded;
             _bossStaggered = staggered;
             if (!active) _bossHpDrain01 = 1f;
+            if (_bossGroup != null) _bossGroup.gameObject.SetActive(active);
+            if (_bossNameTxt != null) _bossNameTxt.text = _bossName;
         }
 
         public void TriggerCutIn(string title, string sub, Texture2D portrait, Color accent, float duration = 0.85f)
         {
-            _cutInTitle = title;
-            _cutInSub = sub;
-            _cutInPortrait = portrait;
-            _cutInAccent = accent;
+            if (_cutInTitleTxt != null) { _cutInTitleTxt.text = title; _cutInTitleTxt.color = accent; }
+            if (_cutInSubTxt != null) _cutInSubTxt.text = sub;
+            if (_cutInTopLine != null) _cutInTopLine.color = accent;
+            if (_cutInBotLine != null) _cutInBotLine.color = accent;
+            if (_cutInPortraitImg != null)
+            {
+                _cutInPortraitImg.texture = portrait;
+                _cutInPortraitImg.gameObject.SetActive(portrait != null);
+            }
             _cutInDuration = Mathf.Max(0.35f, duration);
             _cutInTimer = _cutInDuration;
+            if (_cutInGroup != null) _cutInGroup.gameObject.SetActive(true);
         }
 
-        public void ShowResultScreen(bool cleared, string rank, string details, System.Action onRetry)
+        public void ShowResultScreen(bool cleared, string rank, string details, Action onRetry)
         {
             _resultVisible = true;
-            _resultCleared = cleared;
-            _resultRank = rank;
-            _resultDetails = details;
             _onRetryClicked = onRetry;
+            if (_resultGroup != null)
+            {
+                _resultGroup.gameObject.SetActive(true);
+                _resultGroup.alpha = 0f;
+                _resultGroup.blocksRaycasts = true;
+                _resultGroup.interactable = true;
+            }
+            if (_resultCardRt != null) _resultCardRt.localScale = Vector3.one * 0.90f;
+
+            Color accent = cleared ? new Color(1.0f, 0.88f, 0.36f) : new Color(1.0f, 0.30f, 0.48f);
+            if (_resultHeaderTxt != null)
+            {
+                _resultHeaderTxt.text = cleared ? "✦  STAGE 1 COMPLETE  ✦" : "✦  SILK SEVERED  ✦";
+                _resultHeaderTxt.color = cleared ? new Color(0.56f, 0.96f, 1.0f) : new Color(1.0f, 0.58f, 0.72f);
+            }
+            if (_resultRankTxt != null)
+            {
+                _resultRankTxt.text = cleared ? $"RANK  {rank}" : "STAGE FAILED";
+                _resultRankTxt.color = accent;
+                _resultRankTxt.fontSize = cleared ? 72 : 52;
+            }
+            if (_resultDetailsTxt != null) _resultDetailsTxt.text = details;
         }
 
         public void HideResultScreen()
         {
             _resultVisible = false;
             _onRetryClicked = null;
+            if (_resultGroup != null)
+            {
+                _resultGroup.alpha = 0f;
+                _resultGroup.blocksRaycasts = false;
+                _resultGroup.interactable = false;
+                _resultGroup.gameObject.SetActive(false);
+            }
+        }
+
+        private void ShowCenterBanner(string title, string sub, Color accent, Color subCol)
+        {
+            if (_bannerGroup == null) return;
+            _bannerGroup.gameObject.SetActive(true);
+            _bannerGroup.alpha = 1f;
+            if (_bannerTitleTxt != null) { _bannerTitleTxt.text = title; _bannerTitleTxt.color = accent; }
+            if (_bannerSubTxt != null) { _bannerSubTxt.text = sub; _bannerSubTxt.color = subCol; }
+            if (_bannerTopLine != null) _bannerTopLine.color = accent;
+            if (_bannerBotLine != null) _bannerBotLine.color = accent;
         }
 
         // ======================================================================
-        // UPDATE: SMOOTH ANIMATIONS & HERO WORLD MICRO-HP BAR
+        // UPDATE: SILKY REAL-TIME uGUI ANIMATIONS & DATA BINDING
         // ======================================================================
 
         private void Update()
@@ -269,51 +415,1182 @@ namespace MagicalGirl2D
             if (_player == null) return;
 
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+            float t = Time.unscaledTime;
 
+            // 1. Title Screen Animation & Keyboard Quick-Start
             if (_titleVisible)
             {
-                _titleFade = Mathf.MoveTowards(_titleFade, 1f, dt * 2.4f);
+                if (_titleGroup != null) _titleGroup.alpha = Mathf.MoveTowards(_titleGroup.alpha, 1f, dt * 2.6f);
+                if (_titleLogoRt != null)
+                {
+                    float bob = Mathf.Sin(t * 2.0f) * 7f;
+                    _titleLogoRt.anchoredPosition = new Vector2(105f, 200f + bob);
+                }
+                if (_titleLogoGlowImg != null)
+                {
+                    float pulse = 0.22f + 0.10f * Mathf.Sin(t * 2.5f);
+                    _titleLogoGlowImg.color = new Color(0.85f, 0.56f, 1.0f, pulse);
+                }
+                if (_titlePromptTxt != null)
+                {
+                    float blink = 0.45f + 0.55f * Mathf.Sin(t * 3.4f);
+                    _titlePromptTxt.color = new Color(0.82f, 0.90f, 1.0f, blink * 0.85f);
+                }
+                if (_controlsCardGroup != null && _controlsCardGroup.gameObject.activeSelf)
+                {
+                    _controlsCardGroup.alpha = Mathf.MoveTowards(_controlsCardGroup.alpha, 1f, dt * 5.0f);
+                }
                 if (Keyboard.current != null &&
                     (Keyboard.current.enterKey.wasPressedThisFrame || Keyboard.current.spaceKey.wasPressedThisFrame))
                 {
-                    var cb = _onStartGameClicked;
-                    HideTitleScreen();
-                    cb?.Invoke();
+                    TriggerStartGame();
                 }
             }
 
+            // Gameplay HUD visibility toggle
+            if (_gameplayGroup != null)
+            {
+                bool showGp = showHud && !_titleVisible;
+                _gameplayGroup.gameObject.SetActive(showGp);
+            }
+
+            // 2. Cinematic Overlays (Ultimate / Defeat / White Flash)
+            UpdateBackdrop(_ultBackdropObj, _ultDimImg, _ultTopBar, _ultBotBar, _ultimateDimAlpha, new Color(0.03f, 0.02f, 0.10f, 0.68f), 64f);
+            UpdateBackdrop(_defeatBackdropObj, _defeatDimImg, _defeatTopBar, _defeatBotBar, _defeatDimAlpha, new Color(0.08f, 0.02f, 0.09f, 0.68f), 60f);
+
             if (_whiteImpactFlashAlpha > 0f)
-                _whiteImpactFlashAlpha = Mathf.MoveTowards(_whiteImpactFlashAlpha, 0f, dt * 3.6f);
+                _whiteImpactFlashAlpha = Mathf.MoveTowards(_whiteImpactFlashAlpha, 0f, dt * 3.5f);
+            if (_whiteFlashImg != null)
+            {
+                _whiteFlashImg.gameObject.SetActive(_whiteImpactFlashAlpha > 0.005f);
+                _whiteFlashImg.color = new Color(1f, 0.98f, 0.92f, _whiteImpactFlashAlpha);
+            }
 
-            if (_ultSplashTimer > 0f) _ultSplashTimer -= dt;
-            if (_cutInTimer > 0f) _cutInTimer -= dt;
+            // 3. Full-Width Illustrated Anime Ultimate Splash Animation
+            if (_ultSplashTimer > 0f && _ultSplashGroup != null)
+            {
+                _ultSplashTimer -= dt;
+                float p = 1f - Mathf.Clamp01(_ultSplashTimer / _ultSplashDuration);
+                float easeIn = 1f - Mathf.Pow(1f - Mathf.Clamp01(p / 0.16f), 3f);
+                float exit = Mathf.Clamp01((p - 0.78f) / 0.22f);
+                float alpha = (1f - exit * exit) * Mathf.Clamp01(easeIn * 1.4f);
 
-            float hp01 = Mathf.Clamp01(_player.CurrentHp / (float)Mathf.Max(1, _player.MaxHp));
-            if (_lastPlayerHp >= 0 && _player.CurrentHp < _lastPlayerHp)
-                _worldBarHighlightTimer = 2.6f;
-            _lastPlayerHp = _player.CurrentHp;
+                _ultSplashGroup.alpha = alpha;
+                if (_ultSplashBandRt != null)
+                {
+                    float scaleY = (0.78f + 0.22f * easeIn) * (1f - exit * 0.45f);
+                    float slideX = (1f - easeIn) * 320f - exit * 260f;
+                    _ultSplashBandRt.localScale = new Vector3(1f, scaleY, 1f);
+                    _ultSplashBandRt.anchoredPosition = new Vector2(slideX, 18f);
+                }
+                if (_ultSplashSweepRt != null)
+                {
+                    float su = Mathf.Clamp01((p - 0.06f) / 0.48f);
+                    _ultSplashSweepRt.anchoredPosition = new Vector2(Mathf.Lerp(-1200f, 1200f, su), 0f);
+                }
+                if (_ultSplashTimer <= 0f) _ultSplashGroup.gameObject.SetActive(false);
+            }
+
+            // 4. Sleek Cut-In Ribbon Animation (Transform / Boss Warning)
+            if (_cutInTimer > 0f && _cutInGroup != null)
+            {
+                _cutInTimer -= dt;
+                float p = 1f - Mathf.Clamp01(_cutInTimer / _cutInDuration);
+                float easeIn = 1f - Mathf.Pow(1f - Mathf.Clamp01(p / 0.18f), 3f);
+                float exit = Mathf.Clamp01((p - 0.78f) / 0.22f);
+                _cutInGroup.alpha = (1f - exit) * Mathf.Clamp01(easeIn * 1.4f);
+                if (_cutInBandRt != null)
+                    _cutInBandRt.anchoredPosition = new Vector2((1f - easeIn) * 180f - exit * 140f, 110f);
+                if (_cutInTimer <= 0f) _cutInGroup.gameObject.SetActive(false);
+            }
+
+            // 5. Result Modal Smooth Entrance
+            if (_resultVisible && _resultGroup != null)
+            {
+                _resultGroup.alpha = Mathf.MoveTowards(_resultGroup.alpha, 1f, dt * 3.8f);
+                if (_resultCardRt != null)
+                {
+                    _resultCardRt.localScale = Vector3.Lerp(_resultCardRt.localScale, Vector3.one, dt * 10f);
+                }
+            }
+
+            // 6. Hero Painted HUD Data Binding
+            int curHp = _player.CurrentHp;
+            int maxHp = _player.MaxHp;
+            float hp01 = Mathf.Clamp01(curHp / (float)Mathf.Max(1, maxHp));
+            if (_lastPlayerHp >= 0 && curHp < _lastPlayerHp) _worldBarHighlightTimer = 2.6f;
+            _lastPlayerHp = curHp;
             if (_worldBarHighlightTimer > 0f) _worldBarHighlightTimer -= dt;
 
             if (_heroHpDrain > hp01) _heroHpDrain = Mathf.MoveTowards(_heroHpDrain, hp01, dt * 0.55f);
             else _heroHpDrain = hp01;
+            _heroSilkSmooth = Mathf.MoveTowards(_heroSilkSmooth, _player.SilkGauge01, dt * 2.6f);
 
-            _heroSilkSmooth = Mathf.MoveTowards(_heroSilkSmooth, _player.SilkGauge01, dt * 2.4f);
-
-            if (_bossActive)
+            if (_heroPortraitImg != null) _heroPortraitImg.texture = _player.ActivePortraitTexture;
+            if (_heroMedallionGlowImg != null)
             {
-                if (_bossHpDrain01 > _bossHp01) _bossHpDrain01 = Mathf.MoveTowards(_bossHpDrain01, _bossHp01, dt * 0.36f);
-                else _bossHpDrain01 = _bossHp01;
+                Color mc = _player.IsSilkGaugeFull
+                    ? Color.Lerp(new Color(1f, 0.86f, 0.30f, 0.52f), new Color(1f, 0.44f, 0.88f, 0.52f), 0.5f + 0.5f * Mathf.Sin(t * 7f))
+                    : new Color(0.45f, 0.92f, 1.0f, _player.IsTransformed ? 0.28f : 0.14f);
+                _heroMedallionGlowImg.color = mc;
             }
 
+            if (_heroHpDrainImg != null) _heroHpDrainImg.fillAmount = _heroHpDrain;
+            if (_heroHpFillImg != null)
+            {
+                _heroHpFillImg.fillAmount = hp01;
+                _heroHpFillImg.color = hp01 > 0.4f ? new Color(1.0f, 0.26f, 0.54f) : new Color(1.0f, 0.16f, 0.22f);
+            }
+            if (_heroHpTxt != null) _heroHpTxt.text = $"{curHp} / {maxHp}";
+
+            if (_heroHeartImgs != null)
+            {
+                for (int i = 0; i < _heroHeartImgs.Length; i++)
+                {
+                    bool filled = i < curHp;
+                    _heroHeartImgs[i].sprite = filled ? _heartFullSpr : _heartEmptySpr;
+                    _heroHeartImgs[i].color = filled ? Color.white : new Color(0.60f, 0.52f, 0.72f, 0.55f);
+                    float pulse = (filled && curHp <= 2) ? (1f + 0.12f * Mathf.Sin(t * 10f + i)) : 1f;
+                    _heroHeartImgs[i].rectTransform.localScale = Vector3.one * pulse;
+                }
+            }
+
+            bool silkFull = _player.IsSilkGaugeFull;
+            if (_heroSilkFillImg != null)
+            {
+                _heroSilkFillImg.fillAmount = _heroSilkSmooth;
+                _heroSilkFillImg.color = silkFull
+                    ? Color.Lerp(new Color(1f, 0.88f, 0.30f), new Color(1f, 0.46f, 0.92f), 0.5f + 0.5f * Mathf.Sin(t * 8f))
+                    : Color.Lerp(new Color(0.32f, 0.88f, 1.0f), new Color(0.95f, 0.48f, 0.96f), _heroSilkSmooth);
+            }
+            if (_heroSilkTxt != null)
+            {
+                _heroSilkTxt.text = silkFull ? "★ [R] ULTIMATE READY" : $"SILK  {Mathf.RoundToInt(_player.SilkGauge01 * 100f)}%";
+                _heroSilkTxt.color = silkFull ? new Color(1f, 0.94f, 0.52f) : new Color(0.84f, 0.96f, 1f);
+            }
+            if (_heroSubStatusTxt != null)
+            {
+                string dashStr = _player.AirDashesRemaining > 0 ? "✦ DASH READY" : "○ DASH";
+                bool bgmMuted = MagicalGirl2DBgm.Instance != null && MagicalGirl2DBgm.Instance.IsMuted;
+                string bgmStr = bgmMuted ? "[M] BGM OFF" : "♪ [M] BGM";
+                string formStr = _player.IsTransformed ? "MAGICAL FORM" : "NORMAL";
+                _heroSubStatusTxt.text = $"{dashStr}   ·   {formStr}   ·   {bgmStr}";
+            }
+
+            // 7. Style Rank Floating Cluster
             if (_player.TotalChainHits != _lastComboHits)
             {
                 if (_player.TotalChainHits > _lastComboHits) _rankBounceTimer = 0.26f;
                 _lastComboHits = _player.TotalChainHits;
             }
             if (_rankBounceTimer > 0f) _rankBounceTimer -= dt;
+            UpdateStyleRankUi();
 
+            // 8. Navigation Edge Cue Pulse
+            if (_navArrowDir != 0 && _navRt != null)
+            {
+                float nudge = Mathf.Sin(t * 7.5f) * 12f * _navArrowDir;
+                if (_navArrowDir > 0)
+                {
+                    _navRt.anchorMin = _navRt.anchorMax = new Vector2(1f, 0.5f);
+                    _navRt.pivot = new Vector2(1f, 0.5f);
+                    _navRt.anchoredPosition = new Vector2(-34f + nudge, 24f);
+                }
+                else
+                {
+                    _navRt.anchorMin = _navRt.anchorMax = new Vector2(0f, 0.5f);
+                    _navRt.pivot = new Vector2(0f, 0.5f);
+                    _navRt.anchoredPosition = new Vector2(34f + nudge, 24f);
+                }
+            }
+
+            // 9. Gothic Boss Health Bar Update
+            if (_bossActive)
+            {
+                if (_bossHpDrain01 > _bossHp01) _bossHpDrain01 = Mathf.MoveTowards(_bossHpDrain01, _bossHp01, dt * 0.36f);
+                else _bossHpDrain01 = _bossHp01;
+
+                if (_bossDrainImg != null) _bossDrainImg.fillAmount = _bossHpDrain01;
+                if (_bossFillImg != null)
+                {
+                    _bossFillImg.fillAmount = _bossHp01;
+                    _bossFillImg.color = _bossStaggered
+                        ? new Color(1.0f, 0.84f, 0.26f)
+                        : (_bossShielded ? new Color(0.38f, 0.86f, 1.0f) : new Color(0.92f, 0.16f, 0.38f));
+                }
+                if (_bossStateTxt != null)
+                {
+                    if (_bossStaggered) { _bossStateTxt.text = "★ STAGGERED · 2× DAMAGE!!"; _bossStateTxt.color = new Color(1f, 0.90f, 0.36f); }
+                    else if (_bossShielded) { _bossStateTxt.text = "◆ BARRIER ACTIVE · 위습 우클릭 투척!"; _bossStateTxt.color = new Color(0.45f, 0.96f, 1f); }
+                    else if (_bossHp01 <= 0.5f) { _bossStateTxt.text = "✦ PHASE 2 · ENRAGED ✦"; _bossStateTxt.color = new Color(1f, 0.42f, 0.58f); }
+                    else { _bossStateTxt.text = ""; }
+                }
+            }
+
+            // 10. Floating Action Toast
+            if (_toastGroup != null && _toastTxt != null)
+            {
+                string msg = _player.StatusMessage;
+                bool hasMsg = !string.IsNullOrEmpty(msg);
+                _toastGroup.gameObject.SetActive(hasMsg);
+                if (hasMsg) _toastTxt.text = msg;
+            }
+
+            // 11. Hero Overhead Micro-HP Bar
             UpdateHeroWorldHpBar(hp01);
         }
+
+        private void UpdateBackdrop(GameObject root, Image dim, RectTransform topBar, RectTransform botBar, float alpha, Color tint, float maxBarH)
+        {
+            if (root == null) return;
+            bool active = alpha > 0.01f;
+            root.SetActive(active);
+            if (!active) return;
+            if (dim != null) dim.color = new Color(tint.r, tint.g, tint.b, tint.a * alpha);
+            if (topBar != null) topBar.sizeDelta = new Vector2(0f, maxBarH * alpha);
+            if (botBar != null) botBar.sizeDelta = new Vector2(0f, maxBarH * alpha);
+        }
+
+        private void UpdateStyleRankUi()
+        {
+            if (_rankGroup == null) return;
+            int hits = _player.TotalChainHits;
+            string rank = hits >= 20 ? "SSS" : (hits >= 14 ? "SS" : (hits >= 9 ? "S" : (hits >= 5 ? "A" : (hits >= 2 ? "B" : ""))));
+            bool show = !string.IsNullOrEmpty(rank) || _player.TotalShatters > 0 || _player.CurrentNoFloorAirTime >= 1.2f;
+            _rankGroup.gameObject.SetActive(show);
+            if (!show) return;
+
+            Color col = rank switch
+            {
+                "SSS" => new Color(1.0f, 0.88f, 0.30f),
+                "SS"  => new Color(1.0f, 0.48f, 0.92f),
+                "S"   => new Color(0.45f, 0.96f, 1.0f),
+                "A"   => new Color(0.55f, 0.96f, 0.64f),
+                "B"   => new Color(0.76f, 0.86f, 1.0f),
+                _     => new Color(0.70f, 0.78f, 0.95f)
+            };
+
+            if (_rankLetterTxt != null)
+            {
+                _rankLetterTxt.text = string.IsNullOrEmpty(rank) ? "AIR" : rank;
+                _rankLetterTxt.color = col;
+            }
+            if (_rankLetterRt != null)
+            {
+                float bounce = _rankBounceTimer > 0f ? (1f + Mathf.Sin((_rankBounceTimer / 0.26f) * Mathf.PI) * 0.30f) : 1f;
+                _rankLetterRt.localScale = Vector3.one * bounce;
+            }
+            if (_rankGlowImg != null) _rankGlowImg.color = new Color(col.r, col.g, col.b, 0.32f);
+            if (_rankHitsTxt != null)
+            {
+                _rankHitsTxt.text = hits > 0
+                    ? $"{hits} HITS  ·  KO {_player.TotalShatters}"
+                    : $"AIR {_player.CurrentNoFloorAirTime:F1}s  ·  KO {_player.TotalShatters}";
+            }
+        }
+
+        private void TriggerStartGame()
+        {
+            if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayAnchorLatch();
+            var cb = _onStartGameClicked;
+            HideTitleScreen();
+            cb?.Invoke();
+        }
+
+        // ======================================================================
+        // BUILD FULL NATIVE uGUI CANVAS HIERARCHY (1920x1080 REFERENCE!)
+        // ======================================================================
+
+        private void BuildNativeCanvasUi()
+        {
+            var canvasGo = new GameObject("StitchTheSky_NativeCanvas");
+            canvasGo.transform.SetParent(transform, false);
+            _canvas = canvasGo.AddComponent<Canvas>();
+            _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            _canvas.sortingOrder = 100;
+
+            var scaler = canvasGo.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            scaler.matchWidthOrHeight = 0.5f;
+
+            canvasGo.AddComponent<GraphicRaycaster>();
+            RectTransform root = canvasGo.GetComponent<RectTransform>();
+
+            // 0. Backdrops
+            BuildBackdropLayer(root, "UltimateBackdrop", new Color(1f, 0.86f, 0.34f), out _ultBackdropObj, out _ultDimImg, out _ultTopBar, out _ultBotBar);
+            BuildBackdropLayer(root, "DefeatBackdrop", new Color(1f, 0.24f, 0.44f), out _defeatBackdropObj, out _defeatDimImg, out _defeatTopBar, out _defeatBotBar);
+
+            // 1. Gameplay HUD Root
+            var gpGo = CreateUiObject("GameplayHudGroup", root);
+            StretchFull(gpGo);
+            _gameplayGroup = gpGo.AddComponent<CanvasGroup>();
+
+            BuildHeroPaintedHud(gpGo.GetComponent<RectTransform>());
+            BuildObjectiveRibbon(gpGo.GetComponent<RectTransform>());
+            BuildStyleRankCluster(gpGo.GetComponent<RectTransform>());
+            BuildNavCue(gpGo.GetComponent<RectTransform>());
+            BuildGothicBossBar(gpGo.GetComponent<RectTransform>());
+            BuildToast(gpGo.GetComponent<RectTransform>());
+
+            // 2. Cut-In Ribbon & Full-Width Anime Ultimate Splash & Center Victory/Defeat Banner
+            BuildCutInRibbon(root);
+            BuildUltimateAnimeSplash(root);
+            BuildCenterBanner(root);
+
+            // 3. White Impact Flash
+            var flashGo = CreateUiObject("WhiteImpactFlash", root);
+            StretchFull(flashGo);
+            _whiteFlashImg = flashGo.AddComponent<Image>();
+            _whiteFlashImg.sprite = _whiteSpr;
+            _whiteFlashImg.raycastTarget = false;
+            flashGo.SetActive(false);
+
+            // 4. Painted Celestial Grimoire Result Modal
+            BuildGrimoireResultModal(root);
+
+            // 5. Full-Bleed Painted Title Screen
+            BuildPaintedTitleScreen(root);
+        }
+
+        private void BuildBackdropLayer(RectTransform parent, string name, Color lineCol,
+            out GameObject rootObj, out Image dimImg, out RectTransform topBar, out RectTransform botBar)
+        {
+            rootObj = CreateUiObject(name, parent);
+            StretchFull(rootObj);
+            dimImg = rootObj.AddComponent<Image>();
+            dimImg.sprite = _whiteSpr;
+            dimImg.raycastTarget = false;
+
+            var topGo = CreateUiObject("TopLetterbox", rootObj.GetComponent<RectTransform>());
+            topBar = topGo.GetComponent<RectTransform>();
+            topBar.anchorMin = new Vector2(0f, 1f); topBar.anchorMax = new Vector2(1f, 1f);
+            topBar.pivot = new Vector2(0.5f, 1f);
+            topBar.anchoredPosition = Vector2.zero;
+            topBar.sizeDelta = new Vector2(0f, 60f);
+            var topImg = topGo.AddComponent<Image>();
+            topImg.color = new Color(0.02f, 0.01f, 0.06f, 0.96f);
+            topImg.raycastTarget = false;
+
+            var tl = CreateUiObject("Line", topBar);
+            var tlRt = tl.GetComponent<RectTransform>();
+            tlRt.anchorMin = new Vector2(0f, 0f); tlRt.anchorMax = new Vector2(1f, 0f);
+            tlRt.pivot = new Vector2(0.5f, 0f); tlRt.sizeDelta = new Vector2(0f, 3f);
+            var tlImg = tl.AddComponent<Image>(); tlImg.color = lineCol; tlImg.raycastTarget = false;
+
+            var botGo = CreateUiObject("BotLetterbox", rootObj.GetComponent<RectTransform>());
+            botBar = botGo.GetComponent<RectTransform>();
+            botBar.anchorMin = new Vector2(0f, 0f); botBar.anchorMax = new Vector2(1f, 0f);
+            botBar.pivot = new Vector2(0.5f, 0f);
+            botBar.anchoredPosition = Vector2.zero;
+            botBar.sizeDelta = new Vector2(0f, 60f);
+            var botImg = botGo.AddComponent<Image>();
+            botImg.color = new Color(0.02f, 0.01f, 0.06f, 0.96f);
+            botImg.raycastTarget = false;
+
+            var bl = CreateUiObject("Line", botBar);
+            var blRt = bl.GetComponent<RectTransform>();
+            blRt.anchorMin = new Vector2(0f, 1f); blRt.anchorMax = new Vector2(1f, 1f);
+            blRt.pivot = new Vector2(0.5f, 1f); blRt.sizeDelta = new Vector2(0f, 3f);
+            var blImg = bl.AddComponent<Image>(); blImg.color = lineCol; blImg.raycastTarget = false;
+
+            rootObj.SetActive(false);
+        }
+
+        // ----------------------------------------------------------------------
+        // PAINTED TOP-LEFT HERO STATUS MEDALLION & BAR FRAME (ui_hud_hero_frame)
+        // ----------------------------------------------------------------------
+        private void BuildHeroPaintedHud(RectTransform parent)
+        {
+            // Aspect 1024x377 -> crisp 560 x 206 on 1920x1080 Canvas!
+            var rootGo = CreateUiObject("HeroPaintedHud", parent);
+            var rt = rootGo.GetComponent<RectTransform>();
+            rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0f, 1f);
+            rt.anchoredPosition = new Vector2(28f, -18f);
+            rt.sizeDelta = new Vector2(560f, 206f);
+
+            // Soft radial celestial glow behind circular medallion
+            var glowGo = CreateUiObject("MedallionGlow", rt);
+            var gRt = glowGo.GetComponent<RectTransform>();
+            gRt.anchorMin = new Vector2(0.0f, 0.02f); gRt.anchorMax = new Vector2(0.38f, 0.98f);
+            gRt.offsetMin = gRt.offsetMax = Vector2.zero;
+            _heroMedallionGlowImg = glowGo.AddComponent<Image>();
+            _heroMedallionGlowImg.sprite = _radialGlowSpr;
+            _heroMedallionGlowImg.color = new Color(0.45f, 0.94f, 1f, 0.25f);
+            _heroMedallionGlowImg.raycastTarget = false;
+
+            // Circular Masked Live Character Portrait sitting BEHIND the gold medallion ring!
+            var maskGo = CreateUiObject("PortraitCircleMask", rt);
+            var mRt = maskGo.GetComponent<RectTransform>();
+            mRt.anchorMin = new Vector2(0.058f, 0.165f);
+            mRt.anchorMax = new Vector2(0.315f, 0.825f);
+            mRt.offsetMin = mRt.offsetMax = Vector2.zero;
+            var maskImg = maskGo.AddComponent<Image>();
+            maskImg.sprite = _circleSpr;
+            maskImg.color = new Color(0.08f, 0.07f, 0.18f, 0.98f);
+            maskImg.raycastTarget = false;
+            var maskComp = maskGo.AddComponent<Mask>();
+            maskComp.showMaskGraphic = true;
+
+            var portGo = CreateUiObject("PortraitFace", mRt);
+            var pRt = portGo.GetComponent<RectTransform>();
+            pRt.anchorMin = new Vector2(0.04f, 0.04f); pRt.anchorMax = new Vector2(0.96f, 0.96f);
+            pRt.offsetMin = pRt.offsetMax = Vector2.zero;
+            _heroPortraitImg = portGo.AddComponent<RawImage>();
+            _heroPortraitImg.raycastTarget = false;
+
+            // Painted Ornate Gold Medallion & Filigree Frame OVERLAYING the circular portrait edges!
+            var frameGo = CreateUiObject("HeroOrnateFrame", rt);
+            StretchFull(frameGo);
+            var frameImg = frameGo.AddComponent<Image>();
+            frameImg.sprite = _heroFrameSpr;
+            frameImg.preserveAspect = false;
+            frameImg.raycastTarget = false;
+
+            // HP Energy Fill & Delayed Gold Drain sitting INSIDE sculpted upper gold trough (above dark frame bed!)
+            var hpTrack = CreateUiObject("HpBarTrack", rt);
+            var hpRt = hpTrack.GetComponent<RectTransform>();
+            hpRt.anchorMin = new Vector2(0.365f, 0.548f);
+            hpRt.anchorMax = new Vector2(0.912f, 0.656f);
+            hpRt.offsetMin = hpRt.offsetMax = Vector2.zero;
+
+            _heroHpDrainImg = CreateFilledBar(hpRt, "HpDrain", new Color(1f, 0.92f, 0.58f));
+            _heroHpFillImg = CreateFilledBar(hpRt, "HpFill", new Color(1f, 0.28f, 0.56f));
+            AddBarGloss(hpRt);
+
+            // Silk Energy Fill sitting INSIDE sculpted lower gold trough
+            var silkTrack = CreateUiObject("SilkBarTrack", rt);
+            var silkRt = silkTrack.GetComponent<RectTransform>();
+            silkRt.anchorMin = new Vector2(0.360f, 0.324f);
+            silkRt.anchorMax = new Vector2(0.844f, 0.388f);
+            silkRt.offsetMin = silkRt.offsetMax = Vector2.zero;
+
+            _heroSilkFillImg = CreateFilledBar(silkRt, "SilkFill", new Color(0.38f, 0.92f, 1.0f));
+            AddBarGloss(silkRt);
+
+            // 5 Crisp Ruby Heart Gems perched cleanly along top of HP bar
+            var heartsGo = CreateUiObject("HeartsRow", rt);
+            var hRt = heartsGo.GetComponent<RectTransform>();
+            hRt.anchorMin = new Vector2(0.365f, 0.72f);
+            hRt.anchorMax = new Vector2(0.76f, 0.90f);
+            hRt.offsetMin = hRt.offsetMax = Vector2.zero;
+            _heroHeartImgs = new Image[5];
+            for (int i = 0; i < 5; i++)
+            {
+                var h = CreateUiObject($"Heart_{i}", hRt);
+                var hr = h.GetComponent<RectTransform>();
+                hr.anchorMin = hr.anchorMax = new Vector2(0f, 0.5f);
+                hr.pivot = new Vector2(0f, 0.5f);
+                hr.anchoredPosition = new Vector2(i * 34f, 0f);
+                hr.sizeDelta = new Vector2(28f, 28f);
+                var hi = h.AddComponent<Image>();
+                hi.sprite = _heartFullSpr;
+                hi.raycastTarget = false;
+                _heroHeartImgs[i] = hi;
+            }
+
+            // Clean crisp HP value inside right edge of HP bar
+            _heroHpTxt = CreateOutlinedText(rt, "HpValueTxt", "5 / 5", 18, TextAnchor.MiddleRight, new Color(1f, 0.96f, 0.98f));
+            var hptRt = _heroHpTxt.rectTransform;
+            hptRt.anchorMin = new Vector2(0.70f, 0.52f); hptRt.anchorMax = new Vector2(0.905f, 0.68f);
+            hptRt.offsetMin = hptRt.offsetMax = Vector2.zero;
+
+            // Clean crisp Silk % label centered cleanly in lower bar
+            _heroSilkTxt = CreateOutlinedText(rt, "SilkValueTxt", "SILK 35%", 14, TextAnchor.MiddleRight, new Color(0.84f, 0.96f, 1f));
+            var sktRt = _heroSilkTxt.rectTransform;
+            sktRt.anchorMin = new Vector2(0.38f, 0.295f); sktRt.anchorMax = new Vector2(0.835f, 0.415f);
+            sktRt.offsetMin = sktRt.offsetMax = Vector2.zero;
+
+            // Compact subtle status whisper tucked under filigree scrollwork
+            _heroSubStatusTxt = CreateOutlinedText(rt, "HeroSubWhisper", "✦ DASH READY · MAGICAL · ♪ [M] BGM", 15, TextAnchor.MiddleLeft, new Color(0.82f, 0.90f, 1.0f, 0.92f));
+            var subRt = _heroSubStatusTxt.rectTransform;
+            subRt.anchorMin = new Vector2(0.365f, 0.04f); subRt.anchorMax = new Vector2(1.08f, 0.19f);
+            subRt.offsetMin = subRt.offsetMax = Vector2.zero;
+        }
+
+        // ----------------------------------------------------------------------
+        // TOP-CENTER MINIMAL OBJECTIVE WHISPER
+        // ----------------------------------------------------------------------
+        private void BuildObjectiveRibbon(RectTransform parent)
+        {
+            var go = CreateUiObject("ObjectiveRibbon", parent);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
+            rt.pivot = new Vector2(0.5f, 1f);
+            rt.anchoredPosition = new Vector2(0f, -20f);
+            rt.sizeDelta = new Vector2(680f, 76f);
+            _objGroup = go.AddComponent<CanvasGroup>();
+
+            var bg = go.AddComponent<Image>();
+            bg.sprite = _gradCenterFadeSpr;
+            bg.color = new Color(0.04f, 0.04f, 0.13f, 0.78f);
+            bg.raycastTarget = false;
+
+            var line = CreateUiObject("TopAccentLine", rt);
+            var lRt = line.GetComponent<RectTransform>();
+            lRt.anchorMin = new Vector2(0.10f, 1f); lRt.anchorMax = new Vector2(0.90f, 1f);
+            lRt.pivot = new Vector2(0.5f, 1f); lRt.sizeDelta = new Vector2(0f, 2.5f);
+            _objTopLine = line.AddComponent<Image>();
+            _objTopLine.sprite = _gradCenterFadeSpr;
+            _objTopLine.raycastTarget = false;
+
+            _objTitleTxt = CreateOutlinedText(rt, "ObjTitle", "", 22, TextAnchor.MiddleCenter, new Color(0.45f, 0.94f, 1f));
+            _objTitleTxt.fontStyle = FontStyle.Bold;
+            _objTitleTxt.rectTransform.anchorMin = new Vector2(0.04f, 0.44f);
+            _objTitleTxt.rectTransform.anchorMax = new Vector2(0.96f, 0.94f);
+            _objTitleTxt.rectTransform.offsetMin = _objTitleTxt.rectTransform.offsetMax = Vector2.zero;
+
+            _objSubTxt = CreateOutlinedText(rt, "ObjSub", "", 16, TextAnchor.MiddleCenter, new Color(0.92f, 0.95f, 1f, 0.92f));
+            _objSubTxt.rectTransform.anchorMin = new Vector2(0.04f, 0.06f);
+            _objSubTxt.rectTransform.anchorMax = new Vector2(0.96f, 0.46f);
+            _objSubTxt.rectTransform.offsetMin = _objSubTxt.rectTransform.offsetMax = Vector2.zero;
+
+            go.SetActive(false);
+        }
+
+        // ----------------------------------------------------------------------
+        // TOP-RIGHT FLOATING STYLE RANK STAMP
+        // ----------------------------------------------------------------------
+        private void BuildStyleRankCluster(RectTransform parent)
+        {
+            var go = CreateUiObject("StyleRankCluster", parent);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = rt.anchorMax = new Vector2(1f, 1f);
+            rt.pivot = new Vector2(1f, 1f);
+            rt.anchoredPosition = new Vector2(-34f, -24f);
+            rt.sizeDelta = new Vector2(260f, 126f);
+            _rankGroup = go.AddComponent<CanvasGroup>();
+
+            var glow = CreateUiObject("RankGlow", rt);
+            var gRt = glow.GetComponent<RectTransform>();
+            gRt.anchorMin = new Vector2(0.35f, 0.25f); gRt.anchorMax = new Vector2(1.05f, 1.08f);
+            gRt.offsetMin = gRt.offsetMax = Vector2.zero;
+            _rankGlowImg = glow.AddComponent<Image>();
+            _rankGlowImg.sprite = _radialGlowSpr;
+            _rankGlowImg.raycastTarget = false;
+
+            _rankLetterTxt = CreateOutlinedText(rt, "RankLetter", "SSS", 72, TextAnchor.MiddleRight, new Color(1f, 0.88f, 0.30f));
+            _rankLetterTxt.fontStyle = FontStyle.BoldAndItalic;
+            _rankLetterRt = _rankLetterTxt.rectTransform;
+            _rankLetterRt.anchorMin = new Vector2(0f, 0.30f); _rankLetterRt.anchorMax = new Vector2(1f, 1f);
+            _rankLetterRt.offsetMin = _rankLetterRt.offsetMax = Vector2.zero;
+
+            _rankHitsTxt = CreateOutlinedText(rt, "RankHits", "0 HITS", 20, TextAnchor.MiddleRight, new Color(0.94f, 0.97f, 1f));
+            _rankHitsTxt.fontStyle = FontStyle.Bold;
+            _rankHitsTxt.rectTransform.anchorMin = new Vector2(0f, 0.02f); _rankHitsTxt.rectTransform.anchorMax = new Vector2(1f, 0.30f);
+            _rankHitsTxt.rectTransform.offsetMin = _rankHitsTxt.rectTransform.offsetMax = Vector2.zero;
+
+            go.SetActive(false);
+        }
+
+        // ----------------------------------------------------------------------
+        // EDGE NAVIGATION CUE (SCULPTED RIBBON PLAQUE!)
+        // ----------------------------------------------------------------------
+        private void BuildNavCue(RectTransform parent)
+        {
+            var go = CreateUiObject("NavCuePlaque", parent);
+            _navRt = go.GetComponent<RectTransform>();
+            _navRt.anchorMin = _navRt.anchorMax = new Vector2(1f, 0.5f);
+            _navRt.pivot = new Vector2(1f, 0.5f);
+            _navRt.anchoredPosition = new Vector2(-34f, 24f);
+            _navRt.sizeDelta = new Vector2(310f, 70f);
+            _navGroup = go.AddComponent<CanvasGroup>();
+
+            _navBgImg = go.AddComponent<Image>();
+            _navBgImg.sprite = _btnPlaqueSpr;
+            _navBgImg.color = new Color(1f, 0.96f, 0.88f, 0.94f);
+            _navBgImg.raycastTarget = false;
+
+            _navTxt = CreateOutlinedText(_navRt, "NavTxt", "GO RIGHT ▶▶", 20, TextAnchor.MiddleCenter, new Color(1f, 0.88f, 0.34f));
+            _navTxt.fontStyle = FontStyle.Bold;
+            StretchFull(_navTxt.gameObject);
+            go.SetActive(false);
+        }
+
+        // ----------------------------------------------------------------------
+        // PAINTED GOTHIC BAROQUE BOSS HEALTH BAR (ui_hud_boss_frame)
+        // ----------------------------------------------------------------------
+        private void BuildGothicBossBar(RectTransform parent)
+        {
+            // Aspect 1200x303 -> grand 920 x 232 centered at bottom!
+            var go = CreateUiObject("GothicBossBar", parent);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f);
+            rt.pivot = new Vector2(0.5f, 0f);
+            rt.anchoredPosition = new Vector2(0f, 18f);
+            rt.sizeDelta = new Vector2(920f, 232f);
+            _bossGroup = go.AddComponent<CanvasGroup>();
+
+            // Painted Gothic Crown & Scissor Finial Frame base
+            var frameGo = CreateUiObject("BossOrnateFrame", rt);
+            StretchFull(frameGo);
+            var frameImg = frameGo.AddComponent<Image>();
+            frameImg.sprite = _bossFrameSpr;
+            frameImg.raycastTarget = false;
+
+            // Boss HP Fill & Delayed Gold Drain sitting INSIDE dark gothic gold-trimmed trough!
+            var trackGo = CreateUiObject("BossHpTrack", rt);
+            var tRt = trackGo.GetComponent<RectTransform>();
+            tRt.anchorMin = new Vector2(0.162f, 0.368f);
+            tRt.anchorMax = new Vector2(0.838f, 0.464f);
+            tRt.offsetMin = tRt.offsetMax = Vector2.zero;
+
+            _bossDrainImg = CreateFilledBar(tRt, "BossDrain", new Color(1f, 0.92f, 0.56f));
+            _bossFillImg = CreateFilledBar(tRt, "BossFill", new Color(0.92f, 0.16f, 0.38f));
+            AddBarGloss(tRt);
+
+            // 50% Phase Enrage Golden Divider Notch
+            var notch = CreateUiObject("Phase50Notch", tRt);
+            var nRt = notch.GetComponent<RectTransform>();
+            nRt.anchorMin = new Vector2(0.5f, 0f); nRt.anchorMax = new Vector2(0.5f, 1f);
+            nRt.sizeDelta = new Vector2(3f, 0f);
+            var nImg = notch.AddComponent<Image>(); nImg.color = new Color(1f, 0.92f, 0.56f, 0.92f); nImg.raycastTarget = false;
+
+            // Boss Name (left) & State Tag (right) cleanly separated below the bar!
+            _bossNameTxt = CreateOutlinedText(rt, "BossName", "NIGHTMARE MARIONETTE EMPRESS", 17, TextAnchor.MiddleLeft, new Color(1f, 0.93f, 0.78f));
+            _bossNameTxt.fontStyle = FontStyle.Bold;
+            _bossNameTxt.rectTransform.anchorMin = new Vector2(0.155f, 0.05f);
+            _bossNameTxt.rectTransform.anchorMax = new Vector2(0.50f, 0.21f);
+            _bossNameTxt.rectTransform.offsetMin = _bossNameTxt.rectTransform.offsetMax = Vector2.zero;
+
+            _bossStateTxt = CreateOutlinedText(rt, "BossState", "", 17, TextAnchor.MiddleRight, new Color(0.45f, 0.96f, 1f));
+            _bossStateTxt.fontStyle = FontStyle.Bold;
+            _bossStateTxt.rectTransform.anchorMin = new Vector2(0.53f, 0.05f);
+            _bossStateTxt.rectTransform.anchorMax = new Vector2(0.845f, 0.21f);
+            _bossStateTxt.rectTransform.offsetMin = _bossStateTxt.rectTransform.offsetMax = Vector2.zero;
+
+            go.SetActive(false);
+        }
+
+        private void BuildToast(RectTransform parent)
+        {
+            var go = CreateUiObject("FloatingToast", parent);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0f, 1f);
+            rt.anchoredPosition = new Vector2(40f, -228f);
+            rt.sizeDelta = new Vector2(540f, 38f);
+            _toastGroup = go.AddComponent<CanvasGroup>();
+
+            var bg = go.AddComponent<Image>();
+            bg.sprite = _gradRightFadeSpr;
+            bg.color = new Color(0.05f, 0.04f, 0.14f, 0.72f);
+            bg.raycastTarget = false;
+
+            _toastTxt = CreateOutlinedText(rt, "ToastTxt", "", 17, TextAnchor.MiddleLeft, new Color(1f, 0.94f, 0.72f));
+            _toastTxt.fontStyle = FontStyle.Bold;
+            _toastTxt.rectTransform.anchorMin = new Vector2(0.03f, 0f);
+            _toastTxt.rectTransform.anchorMax = new Vector2(0.98f, 1f);
+            _toastTxt.rectTransform.offsetMin = _toastTxt.rectTransform.offsetMax = Vector2.zero;
+            go.SetActive(false);
+        }
+
+        // ----------------------------------------------------------------------
+        // FULL-WIDTH ILLUSTRATED ANIME ULTIMATE SPLASH (ui_ultimate_cutin)
+        // ----------------------------------------------------------------------
+        private void BuildUltimateAnimeSplash(RectTransform parent)
+        {
+            var go = CreateUiObject("UltimateAnimeSplash", parent);
+            StretchFull(go);
+            _ultSplashGroup = go.AddComponent<CanvasGroup>();
+            _ultSplashGroup.blocksRaycasts = false;
+
+            var band = CreateUiObject("SplashBand", go.GetComponent<RectTransform>());
+            _ultSplashBandRt = band.GetComponent<RectTransform>();
+            _ultSplashBandRt.anchorMin = new Vector2(0f, 0.5f);
+            _ultSplashBandRt.anchorMax = new Vector2(1f, 0.5f);
+            _ultSplashBandRt.pivot = new Vector2(0.5f, 0.5f);
+            _ultSplashBandRt.anchoredPosition = new Vector2(0f, 18f);
+            _ultSplashBandRt.sizeDelta = new Vector2(0f, 410f);
+
+            // Radiant outer aura strip
+            var aura = CreateUiObject("Aura", _ultSplashBandRt);
+            var aRt = aura.GetComponent<RectTransform>();
+            aRt.anchorMin = Vector2.zero; aRt.anchorMax = Vector2.one;
+            aRt.offsetMin = new Vector2(0f, -18f); aRt.offsetMax = new Vector2(0f, 18f);
+            var aImg = aura.AddComponent<Image>();
+            aImg.color = new Color(1.0f, 0.44f, 0.86f, 0.42f);
+            aImg.raycastTarget = false;
+
+            // Main artwork mask
+            var mask = CreateUiObject("ArtMask", _ultSplashBandRt);
+            StretchFull(mask);
+            var mImg = mask.AddComponent<Image>();
+            mImg.color = new Color(0.04f, 0.03f, 0.14f, 0.98f);
+            mImg.raycastTarget = false;
+            mask.AddComponent<RectMask2D>();
+
+            var artGo = CreateUiObject("CutInArtwork", mask.GetComponent<RectTransform>());
+            StretchFull(artGo);
+            _ultSplashArtImg = artGo.AddComponent<RawImage>();
+            _ultSplashArtImg.texture = _ultimateCutInTex;
+            _ultSplashArtImg.raycastTarget = false;
+
+            // Right-side dark starry fade for crisp dramatic skill title contrast
+            var fadeGo = CreateUiObject("RightTextScrim", mask.GetComponent<RectTransform>());
+            var fRt = fadeGo.GetComponent<RectTransform>();
+            fRt.anchorMin = new Vector2(0.45f, 0f); fRt.anchorMax = new Vector2(1f, 1f);
+            fRt.offsetMin = fRt.offsetMax = Vector2.zero;
+            var fImg = fadeGo.AddComponent<Image>();
+            fImg.sprite = _gradLeftFadeSpr;
+            fImg.color = new Color(0.03f, 0.02f, 0.12f, 0.78f);
+            fImg.raycastTarget = false;
+
+            // Diagonal white-gold kinetic light sweep
+            var sweepGo = CreateUiObject("LightSweep", mask.GetComponent<RectTransform>());
+            _ultSplashSweepRt = sweepGo.GetComponent<RectTransform>();
+            _ultSplashSweepRt.anchorMin = _ultSplashSweepRt.anchorMax = new Vector2(0.5f, 0.5f);
+            _ultSplashSweepRt.sizeDelta = new Vector2(260f, 520f);
+            _ultSplashSweepRt.localRotation = Quaternion.Euler(0f, 0f, -18f);
+            var swImg = sweepGo.AddComponent<Image>();
+            swImg.sprite = _gradCenterFadeSpr;
+            swImg.color = new Color(1f, 0.98f, 0.84f, 0.44f);
+            swImg.raycastTarget = false;
+
+            // Twin luminous gold & cyan speed borders
+            AddBandLine(_ultSplashBandRt, 1f, 6f, new Color(1f, 0.88f, 0.34f));
+            AddBandLine(_ultSplashBandRt, 0f, 6f, new Color(1f, 0.88f, 0.34f));
+
+            // Right-aligned dramatic skill typography
+            var eyebrow = CreateOutlinedText(_ultSplashBandRt, "Eyebrow", "✦  PUPPETEER ORIGIN ART  ·  오의 해방  ✦", 22, TextAnchor.MiddleRight, new Color(0.50f, 0.96f, 1f));
+            eyebrow.fontStyle = FontStyle.Bold;
+            eyebrow.rectTransform.anchorMin = new Vector2(0.46f, 0.68f); eyebrow.rectTransform.anchorMax = new Vector2(0.96f, 0.82f);
+            eyebrow.rectTransform.offsetMin = eyebrow.rectTransform.offsetMax = Vector2.zero;
+
+            _ultSplashTitleTxt = CreateOutlinedText(_ultSplashBandRt, "UltTitle", "STITCH THE SKY!!", 78, TextAnchor.MiddleRight, new Color(1f, 0.93f, 0.52f));
+            _ultSplashTitleTxt.fontStyle = FontStyle.BoldAndItalic;
+            _ultSplashTitleTxt.rectTransform.anchorMin = new Vector2(0.42f, 0.34f); _ultSplashTitleTxt.rectTransform.anchorMax = new Vector2(0.96f, 0.68f);
+            _ultSplashTitleTxt.rectTransform.offsetMin = _ultSplashTitleTxt.rectTransform.offsetMax = Vector2.zero;
+
+            _ultSplashSubTxt = CreateOutlinedText(_ultSplashBandRt, "UltSub", "인형술사 오의 · 천공의 진(眞) 실결계", 30, TextAnchor.MiddleRight, new Color(1f, 0.88f, 0.98f));
+            _ultSplashSubTxt.fontStyle = FontStyle.Bold;
+            _ultSplashSubTxt.rectTransform.anchorMin = new Vector2(0.46f, 0.16f); _ultSplashSubTxt.rectTransform.anchorMax = new Vector2(0.96f, 0.34f);
+            _ultSplashSubTxt.rectTransform.offsetMin = _ultSplashSubTxt.rectTransform.offsetMax = Vector2.zero;
+
+            go.SetActive(false);
+        }
+
+        // ----------------------------------------------------------------------
+        // SLEEK CUT-IN RIBBON (TRANSFORM / BOSS WARNING)
+        // ----------------------------------------------------------------------
+        private void BuildCutInRibbon(RectTransform parent)
+        {
+            var go = CreateUiObject("CutInRibbon", parent);
+            StretchFull(go);
+            _cutInGroup = go.AddComponent<CanvasGroup>();
+            _cutInGroup.blocksRaycasts = false;
+
+            var band = CreateUiObject("Band", go.GetComponent<RectTransform>());
+            _cutInBandRt = band.GetComponent<RectTransform>();
+            _cutInBandRt.anchorMin = new Vector2(0f, 0.5f); _cutInBandRt.anchorMax = new Vector2(1f, 0.5f);
+            _cutInBandRt.anchoredPosition = new Vector2(0f, 110f);
+            _cutInBandRt.sizeDelta = new Vector2(0f, 168f);
+
+            var bg = band.AddComponent<Image>();
+            bg.sprite = _gradCenterFadeSpr;
+            bg.color = new Color(0.04f, 0.03f, 0.13f, 0.88f);
+            bg.raycastTarget = false;
+
+            _cutInTopLine = AddBandLine(_cutInBandRt, 1f, 4f, new Color(1f, 0.54f, 0.90f));
+            _cutInBotLine = AddBandLine(_cutInBandRt, 0f, 4f, new Color(1f, 0.54f, 0.90f));
+
+            var portGo = CreateUiObject("CutInPort", _cutInBandRt);
+            var pRt = portGo.GetComponent<RectTransform>();
+            pRt.anchorMin = pRt.anchorMax = new Vector2(0.5f, 0.5f);
+            pRt.anchoredPosition = new Vector2(-340f, 0f);
+            pRt.sizeDelta = new Vector2(124f, 124f);
+            _cutInPortraitImg = portGo.AddComponent<RawImage>();
+            _cutInPortraitImg.raycastTarget = false;
+
+            _cutInTitleTxt = CreateOutlinedText(_cutInBandRt, "Title", "", 48, TextAnchor.MiddleLeft, Color.white);
+            _cutInTitleTxt.fontStyle = FontStyle.Bold;
+            _cutInTitleTxt.rectTransform.anchorMin = _cutInTitleTxt.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            _cutInTitleTxt.rectTransform.anchoredPosition = new Vector2(115f, 22f);
+            _cutInTitleTxt.rectTransform.sizeDelta = new Vector2(740f, 68f);
+
+            _cutInSubTxt = CreateOutlinedText(_cutInBandRt, "Sub", "", 24, TextAnchor.MiddleLeft, new Color(0.94f, 0.96f, 1f));
+            _cutInSubTxt.fontStyle = FontStyle.Bold;
+            _cutInSubTxt.rectTransform.anchorMin = _cutInSubTxt.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            _cutInSubTxt.rectTransform.anchoredPosition = new Vector2(115f, -30f);
+            _cutInSubTxt.rectTransform.sizeDelta = new Vector2(740f, 44f);
+
+            go.SetActive(false);
+        }
+
+        // ----------------------------------------------------------------------
+        // VICTORY / DEFEAT DRAMATIC CENTER BANNER
+        // ----------------------------------------------------------------------
+        private void BuildCenterBanner(RectTransform parent)
+        {
+            var go = CreateUiObject("DramaticCenterBanner", parent);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.72f);
+            rt.sizeDelta = new Vector2(980f, 152f);
+            _bannerGroup = go.AddComponent<CanvasGroup>();
+            _bannerGroup.blocksRaycasts = false;
+
+            var bg = go.AddComponent<Image>();
+            bg.sprite = _gradCenterFadeSpr;
+            bg.color = new Color(0.04f, 0.03f, 0.12f, 0.88f);
+            bg.raycastTarget = false;
+
+            _bannerTopLine = AddBandLine(rt, 1f, 3.5f, new Color(1f, 0.86f, 0.30f));
+            _bannerBotLine = AddBandLine(rt, 0f, 3.5f, new Color(1f, 0.86f, 0.30f));
+
+            _bannerTitleTxt = CreateOutlinedText(rt, "Title", "", 52, TextAnchor.MiddleCenter, new Color(1f, 0.88f, 0.36f));
+            _bannerTitleTxt.fontStyle = FontStyle.Bold;
+            _bannerTitleTxt.rectTransform.anchorMin = new Vector2(0.05f, 0.42f);
+            _bannerTitleTxt.rectTransform.anchorMax = new Vector2(0.95f, 0.92f);
+            _bannerTitleTxt.rectTransform.offsetMin = _bannerTitleTxt.rectTransform.offsetMax = Vector2.zero;
+
+            _bannerSubTxt = CreateOutlinedText(rt, "Sub", "", 22, TextAnchor.MiddleCenter, new Color(0.88f, 0.95f, 1f));
+            _bannerSubTxt.fontStyle = FontStyle.Bold;
+            _bannerSubTxt.rectTransform.anchorMin = new Vector2(0.05f, 0.10f);
+            _bannerSubTxt.rectTransform.anchorMax = new Vector2(0.95f, 0.44f);
+            _bannerSubTxt.rectTransform.offsetMin = _bannerSubTxt.rectTransform.offsetMax = Vector2.zero;
+
+            go.SetActive(false);
+        }
+
+        // ----------------------------------------------------------------------
+        // PAINTED CELESTIAL GRIMOIRE RESULT MODAL (ui_modal_frame + ui_btn_ornate)
+        // ----------------------------------------------------------------------
+        private void BuildGrimoireResultModal(RectTransform parent)
+        {
+            var go = CreateUiObject("GrimoireResultModal", parent);
+            StretchFull(go);
+            _resultGroup = go.AddComponent<CanvasGroup>();
+
+            var scrim = go.AddComponent<Image>();
+            scrim.color = new Color(0.02f, 0.02f, 0.08f, 0.72f);
+
+            // Painted Tarot/Grimoire Card (625x905 aspect -> 580 x 840!)
+            var card = CreateUiObject("GrimoireCard", go.GetComponent<RectTransform>());
+            _resultCardRt = card.GetComponent<RectTransform>();
+            _resultCardRt.anchorMin = _resultCardRt.anchorMax = new Vector2(0.5f, 0.5f);
+            _resultCardRt.sizeDelta = new Vector2(580f, 840f);
+
+            var cardImg = card.AddComponent<Image>();
+            cardImg.sprite = _modalFrameSpr;
+            cardImg.raycastTarget = false;
+
+            // Subtle crescent-needle emblem watermark inside center
+            if (_emblemSpr != null)
+            {
+                var wm = CreateUiObject("EmblemWatermark", _resultCardRt);
+                var wRt = wm.GetComponent<RectTransform>();
+                wRt.anchorMin = wRt.anchorMax = new Vector2(0.5f, 0.56f);
+                wRt.sizeDelta = new Vector2(260f, 260f);
+                var wImg = wm.AddComponent<Image>();
+                wImg.sprite = _emblemSpr;
+                wImg.color = new Color(1f, 0.90f, 0.72f, 0.14f);
+                wImg.raycastTarget = false;
+            }
+
+            _resultHeaderTxt = CreateOutlinedText(_resultCardRt, "Header", "✦ STAGE 1 COMPLETE ✦", 22, TextAnchor.MiddleCenter, new Color(0.56f, 0.96f, 1f));
+            _resultHeaderTxt.fontStyle = FontStyle.Bold;
+            _resultHeaderTxt.rectTransform.anchorMin = new Vector2(0.14f, 0.74f);
+            _resultHeaderTxt.rectTransform.anchorMax = new Vector2(0.86f, 0.81f);
+            _resultHeaderTxt.rectTransform.offsetMin = _resultHeaderTxt.rectTransform.offsetMax = Vector2.zero;
+
+            _resultRankTxt = CreateOutlinedText(_resultCardRt, "RankStamp", "RANK  SSS", 70, TextAnchor.MiddleCenter, new Color(1f, 0.88f, 0.36f));
+            _resultRankTxt.fontStyle = FontStyle.Bold;
+            _resultRankTxt.rectTransform.anchorMin = new Vector2(0.12f, 0.58f);
+            _resultRankTxt.rectTransform.anchorMax = new Vector2(0.88f, 0.73f);
+            _resultRankTxt.rectTransform.offsetMin = _resultRankTxt.rectTransform.offsetMax = Vector2.zero;
+
+            var div = CreateUiObject("Divider", _resultCardRt);
+            var dRt = div.GetComponent<RectTransform>();
+            dRt.anchorMin = new Vector2(0.20f, 0.55f); dRt.anchorMax = new Vector2(0.80f, 0.555f);
+            dRt.offsetMin = dRt.offsetMax = Vector2.zero;
+            var dImg = div.AddComponent<Image>();
+            dImg.sprite = _gradCenterFadeSpr;
+            dImg.color = new Color(1f, 0.86f, 0.44f, 0.75f);
+            dImg.raycastTarget = false;
+
+            _resultDetailsTxt = CreateOutlinedText(_resultCardRt, "Details", "", 22, TextAnchor.MiddleCenter, new Color(0.92f, 0.95f, 1f));
+            _resultDetailsTxt.lineSpacing = 1.45f;
+            _resultDetailsTxt.rectTransform.anchorMin = new Vector2(0.15f, 0.28f);
+            _resultDetailsTxt.rectTransform.anchorMax = new Vector2(0.85f, 0.53f);
+            _resultDetailsTxt.rectTransform.offsetMin = _resultDetailsTxt.rectTransform.offsetMax = Vector2.zero;
+
+            // Painted Ornate Ribbon RETRY Button!
+            CreateOrnateRibbonButton(_resultCardRt, "RetryBtn", "↻  다시 도전", new Vector2(0.5f, 0.175f), new Vector2(360f, 82f), 25,
+                new Color(1f, 0.96f, 0.82f), () =>
+                {
+                    if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayAnchorLatch();
+                    var cb = _onRetryClicked;
+                    HideResultScreen();
+                    cb?.Invoke();
+                });
+
+            go.SetActive(false);
+        }
+
+        // ----------------------------------------------------------------------
+        // FULL-BLEED PAINTED TITLE SCREEN (ui_logo_stitch_the_sky + ui_btn_ornate + ui_modal_frame)
+        // ----------------------------------------------------------------------
+        private void BuildPaintedTitleScreen(RectTransform parent)
+        {
+            var go = CreateUiObject("PaintedTitleScreen", parent);
+            StretchFull(go);
+            _titleGroup = go.AddComponent<CanvasGroup>();
+
+            // Left-weighted dark-indigo atmospheric scrim so live Tokyo alley & Hero glow on the right!
+            var scrimL = CreateUiObject("LeftScrim", go.GetComponent<RectTransform>());
+            var slRt = scrimL.GetComponent<RectTransform>();
+            slRt.anchorMin = new Vector2(0f, 0f); slRt.anchorMax = new Vector2(0.64f, 1f);
+            slRt.offsetMin = slRt.offsetMax = Vector2.zero;
+            var slImg = scrimL.AddComponent<Image>();
+            slImg.sprite = _gradRightFadeSpr;
+            slImg.color = new Color(0.03f, 0.02f, 0.09f, 0.88f);
+            slImg.raycastTarget = false;
+
+            // Ambient celestial glow behind sculpted Title Logo
+            var glowGo = CreateUiObject("LogoHalo", go.GetComponent<RectTransform>());
+            var gRt = glowGo.GetComponent<RectTransform>();
+            gRt.anchorMin = gRt.anchorMax = new Vector2(0f, 0.5f);
+            gRt.pivot = new Vector2(0f, 0.5f);
+            gRt.anchoredPosition = new Vector2(40f, 200f);
+            gRt.sizeDelta = new Vector2(880f, 440f);
+            _titleLogoGlowImg = glowGo.AddComponent<Image>();
+            _titleLogoGlowImg.sprite = _radialGlowSpr;
+            _titleLogoGlowImg.color = new Color(0.85f, 0.56f, 1.0f, 0.28f);
+            _titleLogoGlowImg.raycastTarget = false;
+
+            // Bespoke Sculpted "STITCH THE SKY" Painted Title Logo (1200x402 -> 760x255!)
+            var logoGo = CreateUiObject("TitleLogoArt", go.GetComponent<RectTransform>());
+            _titleLogoRt = logoGo.GetComponent<RectTransform>();
+            _titleLogoRt.anchorMin = _titleLogoRt.anchorMax = new Vector2(0f, 0.5f);
+            _titleLogoRt.pivot = new Vector2(0f, 0.5f);
+            _titleLogoRt.anchoredPosition = new Vector2(105f, 200f);
+            _titleLogoRt.sizeDelta = new Vector2(760f, 255f);
+            var logoImg = logoGo.AddComponent<Image>();
+            logoImg.sprite = _logoSpr;
+            logoImg.preserveAspect = true;
+            logoImg.raycastTarget = false;
+
+            // Poetic Korean Tagline cleanly centered beneath Logo
+            var tagTxt = CreateOutlinedText(go.GetComponent<RectTransform>(), "Subtitle", "— 밤하늘을 꿰매는 마법소녀 인형술사 · STAGE 1 —", 24, TextAnchor.MiddleCenter, new Color(0.88f, 0.94f, 1.0f));
+            tagTxt.fontStyle = FontStyle.Bold;
+            tagTxt.rectTransform.anchorMin = tagTxt.rectTransform.anchorMax = new Vector2(0f, 0.5f);
+            tagTxt.rectTransform.pivot = new Vector2(0f, 0.5f);
+            tagTxt.rectTransform.anchoredPosition = new Vector2(105f, 46f);
+            tagTxt.rectTransform.sizeDelta = new Vector2(760f, 42f);
+
+            // Sculpted Ornate Ribbon Buttons (ui_btn_ornate.png!)
+            CreateOrnateRibbonButton(go.GetComponent<RectTransform>(), "StartGameBtn", "▶   게임 시작", new Vector2(0f, 0.5f), new Vector2(450f, 102f), 29,
+                new Color(1f, 0.96f, 0.80f), TriggerStartGame, anchoredOffset: new Vector2(260f, -72f), pivot: new Vector2(0f, 0.5f));
+
+            var ctrlBtn = CreateOrnateRibbonButton(go.GetComponent<RectTransform>(), "ControlsBtn", "조작 가이드", new Vector2(0f, 0.5f), new Vector2(380f, 86f), 23,
+                new Color(0.82f, 0.96f, 1f), ToggleTitleControls, anchoredOffset: new Vector2(295f, -184f), pivot: new Vector2(0f, 0.5f));
+            _controlsBtnTxt = ctrlBtn.GetComponentInChildren<Text>();
+
+            // Bottom subtle prompt
+            _titlePromptTxt = CreateOutlinedText(go.GetComponent<RectTransform>(), "PressPrompt", "PRESS  [ENTER]  OR  [SPACE]  TO BEGIN", 19, TextAnchor.MiddleCenter, new Color(0.80f, 0.90f, 1f, 0.85f));
+            _titlePromptTxt.rectTransform.anchorMin = _titlePromptTxt.rectTransform.anchorMax = new Vector2(0f, 0f);
+            _titlePromptTxt.rectTransform.pivot = new Vector2(0f, 0f);
+            _titlePromptTxt.rectTransform.anchoredPosition = new Vector2(105f, 44f);
+            _titlePromptTxt.rectTransform.sizeDelta = new Vector2(760f, 36f);
+
+            // Right-side Painted Grimoire Controls Card (hidden until clicked!)
+            BuildTitleControlsGrimoire(go.GetComponent<RectTransform>());
+            go.SetActive(false);
+        }
+
+        private void BuildTitleControlsGrimoire(RectTransform parent)
+        {
+            var card = CreateUiObject("ControlsGrimoireCard", parent);
+            var rt = card.GetComponent<RectTransform>();
+            rt.anchorMin = rt.anchorMax = new Vector2(1f, 0.5f);
+            rt.pivot = new Vector2(1f, 0.5f);
+            rt.anchoredPosition = new Vector2(-72f, 0f);
+            rt.sizeDelta = new Vector2(560f, 810f);
+            _controlsCardGroup = card.AddComponent<CanvasGroup>();
+
+            var img = card.AddComponent<Image>();
+            img.sprite = _modalFrameSpr;
+            img.raycastTarget = false;
+
+            var title = CreateOutlinedText(rt, "Title", "✦  조작 가이드  ✦", 28, TextAnchor.MiddleCenter, new Color(1f, 0.90f, 0.52f));
+            title.fontStyle = FontStyle.Bold;
+            title.rectTransform.anchorMin = new Vector2(0.14f, 0.74f);
+            title.rectTransform.anchorMax = new Vector2(0.86f, 0.82f);
+            title.rectTransform.offsetMin = title.rectTransform.offsetMax = Vector2.zero;
+
+            string body =
+                "<b><color=#7CEBFF>A / D · SPACE</color></b>\n이동 · 점프 · 스윙 관성 도약\n\n" +
+                "<b><color=#7CEBFF>W / S</color></b>\n2.5D 네온 브릿지 앞·뒤 이동\n\n" +
+                "<b><color=#FFD966>마우스 조준 + Q</color></b>\n마법 실 발사 (홀드=스윙 / 탭=짚)\n\n" +
+                "<b><color=#FF8AD6>J / 좌클릭</color></b>  ·  3타 공중 베기 · 패링\n" +
+                "<b><color=#FF8AD6>U / 우클릭</color></b>  ·  경량 포획→투척 · 중량 리코셰\n" +
+                "<b><color=#7CEBFF>C / SHIFT</color></b>  ·  에어 대시 & 저스트 회피\n" +
+                "<b><color=#FFD966>R</color></b> 필살기  ·  <b><color=#FFD966>T</color></b> 변신  ·  <b><color=#FFD966>M</color></b> BGM";
+
+            var guide = CreateOutlinedText(rt, "GuideBody", body, 20, TextAnchor.UpperCenter, new Color(0.93f, 0.96f, 1f));
+            guide.supportRichText = true;
+            guide.lineSpacing = 1.25f;
+            guide.rectTransform.anchorMin = new Vector2(0.14f, 0.14f);
+            guide.rectTransform.anchorMax = new Vector2(0.86f, 0.71f);
+            guide.rectTransform.offsetMin = guide.rectTransform.offsetMax = Vector2.zero;
+
+            card.SetActive(false);
+        }
+
+        private void ToggleTitleControls()
+        {
+            if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayWireShoot();
+            _showControlsOnTitle = !_showControlsOnTitle;
+            if (_controlsCardGroup != null)
+            {
+                _controlsCardGroup.gameObject.SetActive(_showControlsOnTitle);
+                _controlsCardGroup.alpha = 0f;
+            }
+            if (_controlsBtnTxt != null) _controlsBtnTxt.text = _showControlsOnTitle ? "✕  가이드 닫기" : "조작 가이드";
+        }
+
+        // ======================================================================
+        // REUSABLE uGUI ELEMENT FACTORIES (ZERO BOILERPLATE!)
+        // ======================================================================
+
+        private Button CreateOrnateRibbonButton(RectTransform parent, string name, string label,
+            Vector2 anchor, Vector2 size, int fontSize, Color textCol, Action onClick,
+            Vector2? anchoredOffset = null, Vector2? pivot = null)
+        {
+            var go = CreateUiObject(name, parent);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = rt.anchorMax = anchor;
+            rt.pivot = pivot ?? new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = anchoredOffset ?? Vector2.zero;
+            rt.sizeDelta = size;
+
+            var img = go.AddComponent<Image>();
+            img.sprite = _btnPlaqueSpr;
+            img.color = Color.white;
+
+            var btn = go.AddComponent<Button>();
+            btn.targetGraphic = img;
+            var colors = btn.colors;
+            colors.normalColor = new Color(0.94f, 0.94f, 1f, 1f);
+            colors.highlightedColor = new Color(1.12f, 1.06f, 0.96f, 1f);
+            colors.pressedColor = new Color(0.80f, 0.76f, 0.90f, 1f);
+            colors.fadeDuration = 0.10f;
+            btn.colors = colors;
+            btn.onClick.AddListener(() => onClick?.Invoke());
+
+            go.AddComponent<OrnateButtonHoverFx>();
+
+            var txt = CreateOutlinedText(rt, "Label", label, fontSize, TextAnchor.MiddleCenter, textCol);
+            txt.fontStyle = FontStyle.Bold;
+            txt.raycastTarget = false;
+            StretchFull(txt.gameObject);
+
+            return btn;
+        }
+
+        private Image CreateFilledBar(RectTransform parent, string name, Color col)
+        {
+            var go = CreateUiObject(name, parent);
+            StretchFull(go);
+            var img = go.AddComponent<Image>();
+            img.sprite = _whiteSpr;
+            img.type = Image.Type.Filled;
+            img.fillMethod = Image.FillMethod.Horizontal;
+            img.fillOrigin = (int)Image.OriginHorizontal.Left;
+            img.fillAmount = 1f;
+            img.color = col;
+            img.raycastTarget = false;
+            return img;
+        }
+
+        private void AddBarGloss(RectTransform parent)
+        {
+            var go = CreateUiObject("TopSpecular", parent);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0f, 0.58f); rt.anchorMax = new Vector2(1f, 1f);
+            rt.offsetMin = rt.offsetMax = Vector2.zero;
+            var img = go.AddComponent<Image>();
+            img.sprite = _whiteSpr;
+            img.color = new Color(1f, 1f, 1f, 0.28f);
+            img.raycastTarget = false;
+        }
+
+        private Image AddBandLine(RectTransform parent, float anchorY, float height, Color col)
+        {
+            var go = CreateUiObject("BandLine", parent);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0f, anchorY); rt.anchorMax = new Vector2(1f, anchorY);
+            rt.pivot = new Vector2(0.5f, anchorY);
+            rt.anchoredPosition = Vector2.zero;
+            rt.sizeDelta = new Vector2(0f, height);
+            var img = go.AddComponent<Image>();
+            img.sprite = _whiteSpr;
+            img.color = col;
+            img.raycastTarget = false;
+            return img;
+        }
+
+        private Text CreateOutlinedText(RectTransform parent, string name, string content, int size, TextAnchor align, Color color)
+        {
+            var go = CreateUiObject(name, parent);
+            var txt = go.AddComponent<Text>();
+            txt.font = _uiFont;
+            txt.text = content;
+            txt.fontSize = size;
+            txt.alignment = align;
+            txt.color = color;
+            txt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            txt.verticalOverflow = VerticalWrapMode.Overflow;
+            txt.raycastTarget = false;
+
+            var outline = go.AddComponent<Outline>();
+            outline.effectColor = new Color(0.04f, 0.02f, 0.10f, 0.92f);
+            outline.effectDistance = new Vector2(1.8f, -1.8f);
+
+            var shadow = go.AddComponent<Shadow>();
+            shadow.effectColor = new Color(0f, 0f, 0f, 0.72f);
+            shadow.effectDistance = new Vector2(2.5f, -2.5f);
+            return txt;
+        }
+
+        private static GameObject CreateUiObject(string name, RectTransform parent)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            return go;
+        }
+
+        private static void StretchFull(GameObject go)
+        {
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+        }
+
+        private static void EnsureEventSystem()
+        {
+            var es = FindAnyObjectByType<EventSystem>();
+            if (es == null)
+            {
+                var go = new GameObject("UI_EventSystem");
+                es = go.AddComponent<EventSystem>();
+                go.AddComponent<InputSystemUIInputModule>();
+            }
+            else if (es.GetComponent<InputSystemUIInputModule>() == null)
+            {
+                var legacy = es.GetComponent<StandaloneInputModule>();
+                if (legacy != null) Destroy(legacy);
+                es.gameObject.AddComponent<InputSystemUIInputModule>();
+            }
+        }
+
+        // ======================================================================
+        // WORLD-SPACE HERO MICRO-HP BAR
+        // ======================================================================
 
         private void UpdateHeroWorldHpBar(float hp01)
         {
@@ -322,7 +1599,6 @@ namespace MagicalGirl2D
                 if (_worldBarRoot != null) _worldBarRoot.SetActive(false);
                 return;
             }
-
             if (_worldBarRoot == null) CreateHeroWorldHpBar();
             _worldBarRoot.SetActive(true);
 
@@ -330,12 +1606,12 @@ namespace MagicalGirl2D
             _worldBarRoot.transform.position = _player.transform.position + new Vector3(0f, 1.24f, -0.12f);
             _worldBarRoot.transform.rotation = Quaternion.Euler(0f, camYaw, 0f);
 
-            float alpha = (hp01 <= 0.45f || _worldBarHighlightTimer > 0f) ? 0.96f : 0.72f;
-            const float barW = 0.80f;
-            const float barH = 0.075f;
+            float alpha = (hp01 <= 0.45f || _worldBarHighlightTimer > 0f) ? 0.95f : 0.68f;
+            const float barW = 0.78f;
+            const float barH = 0.072f;
 
             _worldBarBg.transform.localScale = new Vector3(barW + 0.06f, barH + 0.05f, 1f);
-            _worldBarBg.color = new Color(0.05f, 0.04f, 0.12f, alpha * 0.92f);
+            _worldBarBg.color = new Color(0.05f, 0.04f, 0.12f, alpha * 0.90f);
 
             float drainW = Mathf.Max(0.001f, barW * _heroHpDrain);
             _worldBarDrain.transform.localPosition = new Vector3(-barW * 0.5f + drainW * 0.5f, 0f, -0.005f);
@@ -347,17 +1623,16 @@ namespace MagicalGirl2D
             _worldBarFill.transform.localPosition = new Vector3(-barW * 0.5f + fillW * 0.5f, 0f, -0.010f);
             _worldBarFill.transform.localScale = new Vector3(fillW, barH, 1f);
             _worldBarFill.color = hp01 > 0.5f
-                ? new Color(1.0f, 0.34f, 0.66f, alpha)
-                : (hp01 > 0.25f ? new Color(1.0f, 0.68f, 0.22f, alpha) : new Color(1.0f, 0.16f, 0.26f, alpha));
+                ? new Color(1.0f, 0.32f, 0.62f, alpha)
+                : (hp01 > 0.25f ? new Color(1.0f, 0.68f, 0.22f, alpha) : new Color(1.0f, 0.16f, 0.24f, alpha));
         }
 
         private void CreateHeroWorldHpBar()
         {
             _worldBarRoot = new GameObject("HeroWorldMicroHpBar");
-            var sp = Sprite.Create(_whiteTex, new Rect(0, 0, 1, 1), new Vector2(0.5f, 0.5f), 1f);
-            _worldBarBg = CreateWorldBarPiece("BG", sp, 30);
-            _worldBarDrain = CreateWorldBarPiece("Drain", sp, 31);
-            _worldBarFill = CreateWorldBarPiece("Fill", sp, 32);
+            _worldBarBg = CreateWorldBarPiece("BG", _whiteSpr, 30);
+            _worldBarDrain = CreateWorldBarPiece("Drain", _whiteSpr, 31);
+            _worldBarFill = CreateWorldBarPiece("Fill", _whiteSpr, 32);
         }
 
         private SpriteRenderer CreateWorldBarPiece(string label, Sprite sp, int order)
@@ -371,1018 +1646,76 @@ namespace MagicalGirl2D
         }
 
         // ======================================================================
-        // RESPONSIVE 1280x720 STUDIO UX/UI RENDERING
+        // ASSET LOADER & PROCEDURAL HELPER SPRITES
         // ======================================================================
 
-        private void OnGUI()
+        private void LoadAssetsAndBuildSprites()
         {
-            if (_player == null) return;
-            EnsureStyles();
+            _uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            if (_uiFont == null) _uiFont = Resources.GetBuiltinResource<Font>("Arial.ttf");
 
-            // Uniform virtual resolution scaling so HUD looks bold & console-grade on EVERY screen resolution!
-            float scale = Mathf.Clamp(Mathf.Min(Screen.width / 1280f, Screen.height / 720f), 0.55f, 2.5f);
-            float vw = Screen.width / scale;
-            float vh = Screen.height / scale;
+            _logoSpr = LoadSpriteFromResource("UI/ui_logo_stitch_the_sky");
+            _emblemSpr = LoadSpriteFromResource("UI/ui_title_emblem");
+            _heroFrameSpr = LoadSpriteFromResource("UI/ui_hud_hero_frame");
+            _bossFrameSpr = LoadSpriteFromResource("UI/ui_hud_boss_frame");
+            _btnPlaqueSpr = LoadSpriteFromResource("UI/ui_btn_ornate");
+            _modalFrameSpr = LoadSpriteFromResource("UI/ui_modal_frame");
+            _ultimateCutInTex = Resources.Load<Texture2D>("UI/ui_ultimate_cutin");
 
-            Matrix4x4 prevMatrix = GUI.matrix;
-            GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(scale, scale, 1f));
+            var wTex = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            wTex.SetPixel(0, 0, Color.white);
+            wTex.Apply();
+            _whiteSpr = Sprite.Create(wTex, new Rect(0, 0, 1, 1), new Vector2(0.5f, 0.5f), 1f);
 
-            // 0. Full-Screen Cinematic Backdrops (Ultimate Cosmos / Defeat Dim / White Impact Flash)
-            if (_ultimateDimAlpha > 0.01f) DrawUltimateBackdrop(vw, vh);
-            if (_defeatDimAlpha > 0.01f) DrawDefeatBackdrop(vw, vh);
-            if (_whiteImpactFlashAlpha > 0.01f)
-            {
-                Color prev = GUI.color;
-                GUI.color = new Color(1f, 0.97f, 0.90f, _whiteImpactFlashAlpha);
-                GUI.DrawTexture(new Rect(0, 0, vw, vh), _whiteTex);
-                GUI.color = prev;
-            }
+            _circleSpr = BuildCircleSprite(128);
+            _gradRightFadeSpr = BuildHorizontalGradientSprite(128, u => Mathf.Pow(1f - u, 1.35f));
+            _gradLeftFadeSpr = BuildHorizontalGradientSprite(128, u => Mathf.Pow(u, 1.35f));
+            _gradCenterFadeSpr = BuildHorizontalGradientSprite(128, u => Mathf.Sin(u * Mathf.PI));
+            _radialGlowSpr = BuildRadialGlowSprite(128);
 
-            // 1. Full-Bleed Atmospheric Title Screen
-            if (_titleVisible)
-            {
-                DrawFullBleedTitleScreen(vw, vh);
-                GUI.matrix = prevMatrix;
-                return;
-            }
-
-            // 2. Full-Width Illustrated Anime Ultimate Splash (R Skill!)
-            if (_ultSplashTimer > 0f) DrawUltimateAnimeSplash(vw, vh);
-
-            // 3. Standard Sleek Cut-In Ribbon (Transform / Boss Warning)
-            if (_cutInTimer > 0f && _ultSplashTimer <= 0f) DrawSleekCutInRibbon(vw, vh);
-
-            // 4. Victory & Defeat Dramatic Banners
-            if (_victoryBannerVisible) DrawDramaticBanner(vw, vh, _victoryTitle, _victorySub, new Color(1.0f, 0.86f, 0.30f), new Color(0.45f, 0.96f, 1.0f), _starIconTex);
-            if (_defeatBannerVisible) DrawDramaticBanner(vw, vh, _defeatTitle, _defeatSub, new Color(1.0f, 0.24f, 0.44f), new Color(0.86f, 0.66f, 1.0f), _heartEmptyTex);
-
-            if (showHud)
-            {
-                // 5. Modern Minimalist Gameplay HUD (zero boxy clutter!)
-                DrawHeroHudCluster(vw, vh);
-                DrawStyleRankCluster(vw, vh);
-                if (!string.IsNullOrEmpty(_objectiveTitle)) DrawObjectiveRibbon(vw, vh);
-                if (_navArrowDir != 0 && !string.IsNullOrEmpty(_navArrowLabel)) DrawNavEdgeCue(vw, vh);
-                if (_bossActive) DrawGrandBossBar(vw, vh);
-                if (!string.IsNullOrEmpty(_player.StatusMessage)) DrawFloatingToast(vw, vh, _player.StatusMessage);
-                if (_resultVisible) DrawGlassResultModal(vw, vh);
-            }
-
-            GUI.matrix = prevMatrix;
+            _heartFullSpr = BuildHeartSprite(true);
+            _heartEmptySpr = BuildHeartSprite(false);
         }
 
-        // ======================================================================
-        // 1. FULL-BLEED ATMOSPHERIC TITLE SCREEN (LIVE TOKYO SKYLINE SHOWCASE!)
-        // ======================================================================
-
-        private void DrawFullBleedTitleScreen(float vw, float vh)
+        private static Sprite LoadSpriteFromResource(string path)
         {
-            float t = Time.unscaledTime;
-            float fade = Mathf.SmoothStep(0f, 1f, _titleFade);
-            Color prev = GUI.color;
+            Texture2D tex = Resources.Load<Texture2D>(path);
+            if (tex == null) return null;
+            return Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+        }
 
-            // Left-weighted smooth gradient scrim so the Magical Girl & glowing Tokyo street shine clearly on the right!
-            GUI.color = new Color(0.03f, 0.03f, 0.10f, 0.86f * fade);
-            GUI.DrawTexture(new Rect(0, 0, vw * 0.62f, vh), _gradRightFadeTex);
-            GUI.color = new Color(0.03f, 0.02f, 0.09f, 0.34f * fade);
-            GUI.DrawTexture(new Rect(0, 0, vw, vh), _whiteTex);
-
-            // Soft radial celestial glow behind the Title Emblem on the left
-            float leftX = 76f;
-            float centerY = vh * 0.47f;
-            float pulse = 0.5f + 0.5f * Mathf.Sin(t * 2.6f);
-
-            GUI.color = new Color(1.0f, 0.58f, 0.90f, (0.20f + 0.08f * pulse) * fade);
-            GUI.DrawTexture(new Rect(leftX + 35f, centerY - 270f, 290f, 290f), _radialGlowTex);
-
-            // Floating Bespoke Emblem Crest (Crescent Moon + Silver Needle + Cyan/Pink Ribbons!)
-            if (_titleEmblemTex != null)
+        private static Sprite BuildCircleSprite(int size)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            float half = size * 0.5f;
+            for (int y = 0; y < size; y++)
             {
-                float bob = Mathf.Sin(t * 2.2f) * 5f;
-                GUI.color = new Color(1f, 1f, 1f, fade);
-                GUI.DrawTexture(new Rect(leftX + 106f, centerY - 224f + bob, 152f, 152f), _titleEmblemTex, ScaleMode.ScaleToFit, true);
-            }
-
-            // Stage Tag Pill
-            Rect pillR = new Rect(leftX + 2f, centerY - 64f, 240f, 26f);
-            DrawAccentPill(pillR, "STAGE 1  ·  NIGHT SKYLINE", new Color(0.42f, 0.94f, 1.0f, fade));
-
-            // Bold Stylized Display Title with Layered Starlight Glow
-            _logoStyle.fontSize = 54;
-            _logoStyle.alignment = TextAnchor.MiddleLeft;
-            DrawShadowedText(new Rect(leftX, centerY - 34f, 560f, 66f), "STITCH THE SKY", _logoStyle,
-                new Color(1.0f, 0.94f, 0.68f, fade), new Color(0.55f, 0.14f, 0.46f, 0.85f * fade), 3f);
-
-            // Thin glowing luminous silk divider line
-            GUI.color = new Color(0.45f, 0.94f, 1.0f, 0.85f * fade);
-            GUI.DrawTexture(new Rect(leftX + 2f, centerY + 34f, 360f, 2f), _gradRightFadeTex);
-            GUI.color = new Color(1.0f, 0.52f, 0.88f, 0.70f * fade);
-            GUI.DrawTexture(new Rect(leftX + 2f, centerY + 38f, 240f, 1.5f), _gradRightFadeTex);
-
-            // Korean poetic subtitle
-            _boldStyle.fontSize = 17;
-            _boldStyle.alignment = TextAnchor.MiddleLeft;
-            DrawShadowedText(new Rect(leftX + 2f, centerY + 48f, 500f, 28f),
-                "밤하늘을 꿰매는 마법소녀 인형술사 와이어 액션", _boldStyle,
-                new Color(0.86f, 0.93f, 1.0f, 0.95f * fade), new Color(0f, 0f, 0f, 0.7f * fade), 2f);
-
-            // Sleek Wide Primary Button: GAME START
-            float btnY = centerY + 102f;
-            Rect startRect = new Rect(leftX, btnY, 310f, 54f);
-            bool hoverStart = startRect.Contains(Event.current.mousePosition);
-            DrawModernActionButton(startRect, "▶   게임 시작   START GAME", hoverStart,
-                new Color(0.98f, 0.42f, 0.78f, fade), new Color(1.0f, 0.86f, 0.36f, fade), isPrimary: true);
-            if (GUI.Button(startRect, GUIContent.none, GUIStyle.none))
-            {
-                var cb = _onStartGameClicked;
-                HideTitleScreen();
-                cb?.Invoke();
-                GUI.color = prev;
-                return;
-            }
-
-            // Sleek Secondary Glass Button: CONTROLS
-            Rect ctrlRect = new Rect(leftX, btnY + 68f, 250f, 42f);
-            bool hoverCtrl = ctrlRect.Contains(Event.current.mousePosition);
-            DrawModernActionButton(ctrlRect, _showControlsOnTitle ? "✕   조작법 닫기" : "◈   조작법 · CONTROLS", hoverCtrl,
-                new Color(0.32f, 0.88f, 1.0f, fade), new Color(0.68f, 0.96f, 1.0f, fade), isPrimary: false);
-            if (GUI.Button(ctrlRect, GUIContent.none, GUIStyle.none))
-            {
-                _showControlsOnTitle = !_showControlsOnTitle;
-            }
-
-            // Subtle blinking prompt at bottom-left
-            float blink = 0.45f + 0.55f * Mathf.Sin(t * 3.5f);
-            _labelStyle.fontSize = 13;
-            _labelStyle.alignment = TextAnchor.MiddleLeft;
-            _labelStyle.normal.textColor = new Color(0.75f, 0.86f, 1.0f, 0.72f * blink * fade);
-            GUI.Label(new Rect(leftX + 4f, vh - 46f, 440f, 24f), "PRESS  [ENTER]  OR  [SPACE]  TO START  ·  [M] BGM", _labelStyle);
-
-            // Right-side clean glass Controls Overlay (when toggled)
-            if (_showControlsOnTitle)
-            {
-                Rect card = new Rect(vw - 470f, centerY - 125f, 410f, 290f);
-                DrawSleekGlassPanel(card, new Color(0.06f, 0.07f, 0.17f, 0.92f), new Color(0.42f, 0.94f, 1.0f, 0.85f));
-
-                _boldStyle.fontSize = 17;
-                _boldStyle.alignment = TextAnchor.MiddleLeft;
-                DrawShadowedText(new Rect(card.x + 22f, card.y + 18f, card.width - 44f, 28f),
-                    "◈  조작 가이드  ·  CONTROLS", _boldStyle, new Color(1f, 0.90f, 0.48f), Color.black, 1.5f);
-
-                GUI.color = new Color(0.42f, 0.94f, 1.0f, 0.45f);
-                GUI.DrawTexture(new Rect(card.x + 22f, card.y + 50f, card.width - 44f, 1.5f), _whiteTex);
-
-                string[] keys = { "A / D  ·  SPACE", "W / S", "MOUSE + Q", "J  /  좌클릭", "U  /  우클릭", "C  /  SHIFT", "R  ·  T  ·  M" };
-                string[] desc =
+                for (int x = 0; x < size; x++)
                 {
-                    "이동 · 점프 · 스윙 관성 도약",
-                    "2.5D 브릿지 앞·뒤 깊이 이동",
-                    "마법 실 앵커 발사 (홀드=스윙 / 탭=짚)",
-                    "3타 공중 베기 · 적 탄환 패링",
-                    "경량 적 포획→투척 · 중량 리코셰",
-                    "에어 대시 & 저스트 회피",
-                    "필살기 [100%] · 변신 · BGM 토글"
-                };
-
-                float ry = card.y + 64f;
-                for (int i = 0; i < keys.Length; i++)
-                {
-                    DrawAccentPill(new Rect(card.x + 20f, ry, 134f, 24f), keys[i],
-                        (i == 4 || i == 6) ? new Color(1f, 0.56f, 0.88f) : new Color(0.46f, 0.92f, 1f));
-                    _labelStyle.fontSize = 13;
-                    _labelStyle.alignment = TextAnchor.MiddleLeft;
-                    _labelStyle.normal.textColor = new Color(0.92f, 0.95f, 1f);
-                    GUI.Label(new Rect(card.x + 166f, ry, card.width - 184f, 24f), desc[i], _labelStyle);
-                    ry += 30f;
+                    float dx = (x - half + 0.5f) / half;
+                    float dy = (y - half + 0.5f) / half;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float a = Mathf.Clamp01((1f - r) * half * 0.65f);
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
                 }
             }
-
-            GUI.color = prev;
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
         }
 
-        // ======================================================================
-        // 2. FULL-WIDTH ILLUSTRATED ANIME ULTIMATE CUT-IN SPLASH ("STITCH THE SKY!!")
-        // ======================================================================
-
-        private void DrawUltimateAnimeSplash(float vw, float vh)
+        private static Sprite BuildHorizontalGradientSprite(int w, Func<float, float> alphaFn)
         {
-            float p = 1f - Mathf.Clamp01(_ultSplashTimer / _ultSplashDuration);
-            // Kinetic Anime Entrance (0..0.16) -> Dramatic Hold (0.16..0.78) -> Rapid Exit (0.78..1.0)
-            float enter = Mathf.Clamp01(p / 0.16f);
-            float easeIn = 1f - Mathf.Pow(1f - enter, 3f);
-            float exit = Mathf.Clamp01((p - 0.78f) / 0.22f);
-            float alpha = (1f - exit * exit) * Mathf.Clamp01(enter * 1.4f);
-
-            float bandH = 268f * (0.85f + 0.15f * easeIn) * (1f - exit * 0.35f);
-            float bandY = vh * 0.5f - bandH * 0.5f - 10f;
-            float slideX = (1f - easeIn) * 260f - exit * 220f;
-
-            Color prev = GUI.color;
-
-            // Radiant outer magenta-gold aura bleed behind the cut-in strip
-            GUI.color = new Color(1.0f, 0.46f, 0.86f, 0.42f * alpha);
-            GUI.DrawTexture(new Rect(0, bandY - 14f, vw, bandH + 28f), _whiteTex);
-
-            // Deep cosmic backing strip
-            GUI.color = new Color(0.04f, 0.03f, 0.14f, 0.96f * alpha);
-            GUI.DrawTexture(new Rect(0, bandY, vw, bandH), _whiteTex);
-
-            // Full-Width Illustrated Magical Girl Puppeteer Cut-In Artwork!
-            if (_ultimateCutInTex != null)
+            var tex = new Texture2D(w, 2, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            for (int x = 0; x < w; x++)
             {
-                float imgW = vw + 140f;
-                float imgH = bandH;
-                GUI.color = new Color(1f, 1f, 1f, 0.98f * alpha);
-                GUI.DrawTexture(new Rect(slideX - 70f, bandY, imgW, imgH), _ultimateCutInTex, ScaleMode.ScaleAndCrop, true);
-
-                // Right-side dark starry fade so our bold Skill Title pops crisply over the flowing silk side!
-                GUI.color = new Color(0.04f, 0.03f, 0.14f, 0.78f * alpha);
-                GUI.DrawTexture(new Rect(vw * 0.46f, bandY, vw * 0.54f, bandH), _gradLeftFadeTex);
-            }
-
-            // Kinetic blazing white-gold diagonal light-sweep racing across the cut-in!
-            float sweepU = Mathf.Clamp01((p - 0.08f) / 0.48f);
-            if (sweepU > 0f && sweepU < 1f)
-            {
-                float sx = Mathf.Lerp(-260f, vw + 120f, sweepU);
-                GUI.color = new Color(1f, 0.98f, 0.85f, Mathf.Sin(sweepU * Mathf.PI) * 0.52f * alpha);
-                GUI.DrawTexture(new Rect(sx, bandY, 160f, bandH), _gradCenterFadeTex);
-            }
-
-            // Crisp twin luminous gold & cyan top/bottom anime speed borders!
-            GUI.color = new Color(1.0f, 0.88f, 0.34f, alpha);
-            GUI.DrawTexture(new Rect(0, bandY - 3f, vw, 4f), _whiteTex);
-            GUI.DrawTexture(new Rect(0, bandY + bandH - 1f, vw, 4f), _whiteTex);
-            GUI.color = new Color(0.45f, 0.96f, 1.0f, 0.90f * alpha);
-            GUI.DrawTexture(new Rect(0, bandY - 8f, vw, 2f), _whiteTex);
-            GUI.DrawTexture(new Rect(0, bandY + bandH + 6f, vw, 2f), _whiteTex);
-
-            // Right-aligned Epic Anime Ultimate Title Typography
-            float textX = vw * 0.44f + (1f - easeIn) * 90f;
-            float textW = vw * 0.52f;
-            _boldStyle.fontSize = 15;
-            _boldStyle.alignment = TextAnchor.MiddleRight;
-            DrawShadowedText(new Rect(textX, bandY + 52f, textW, 24f),
-                "✦  PUPPETEER ORIGIN ART  ·  오의 해방  ✦", _boldStyle,
-                new Color(0.48f, 0.96f, 1.0f, alpha), Color.black, 2f);
-
-            _logoStyle.fontSize = 54;
-            _logoStyle.alignment = TextAnchor.MiddleRight;
-            DrawShadowedText(new Rect(textX, bandY + 80f, textW, 70f),
-                _ultSplashTitle, _logoStyle,
-                new Color(1.0f, 0.94f, 0.54f, alpha), new Color(0.42f, 0.06f, 0.32f, 0.95f * alpha), 4f);
-
-            _boldStyle.fontSize = 22;
-            _boldStyle.alignment = TextAnchor.MiddleRight;
-            DrawShadowedText(new Rect(textX, bandY + 156f, textW, 34f),
-                _ultSplashSub, _boldStyle,
-                new Color(1.0f, 0.86f, 0.98f, alpha), Color.black, 2.5f);
-
-            GUI.color = prev;
-        }
-
-        // ======================================================================
-        // 3. TOP-LEFT MODERN HERO STATUS CLUSTER (ZERO CRAMPED BOX!)
-        // ======================================================================
-
-        private void DrawHeroHudCluster(float vw, float vh)
-        {
-            Color prev = GUI.color;
-            float t = Time.unscaledTime;
-            float x = 22f;
-            float y = 18f;
-
-            // Soft fading midnight-glass backdrop sweeping cleanly rightward into transparency!
-            GUI.color = new Color(0.04f, 0.05f, 0.14f, 0.84f);
-            GUI.DrawTexture(new Rect(x + 42f, y + 6f, 360f, 94f), _gradRightFadeTex);
-
-            Color themeAccent = _player.IsSilkGaugeFull
-                ? Color.Lerp(new Color(1f, 0.86f, 0.30f), new Color(1f, 0.44f, 0.88f), 0.5f + 0.5f * Mathf.Sin(t * 7f))
-                : (_player.IsTransformed ? new Color(0.42f, 0.94f, 1.0f) : new Color(0.76f, 0.80f, 0.96f));
-
-            // Glowing top & bottom hairlines along the status strip
-            GUI.color = new Color(themeAccent.r, themeAccent.g, themeAccent.b, 0.85f);
-            GUI.DrawTexture(new Rect(x + 76f, y + 6f, 310f, 2f), _gradRightFadeTex);
-            GUI.color = new Color(themeAccent.r, themeAccent.g, themeAccent.b, 0.28f);
-            GUI.DrawTexture(new Rect(x + 76f, y + 98f, 260f, 1.5f), _gradRightFadeTex);
-
-            // Soft radial glow behind the Portrait Medallion
-            GUI.color = new Color(themeAccent.r, themeAccent.g, themeAccent.b, _player.IsSilkGaugeFull ? 0.45f : 0.22f);
-            GUI.DrawTexture(new Rect(x - 16f, y - 12f, 134f, 134f), _radialGlowTex);
-
-            // Ornate Portrait Medallion Frame
-            Rect portOuter = new Rect(x, y + 2f, 98f, 98f);
-            DrawSleekGlassPanel(portOuter, new Color(0.07f, 0.06f, 0.18f, 0.96f), themeAccent);
-            Texture2D portrait = _player.ActivePortraitTexture;
-            if (portrait != null)
-            {
-                GUI.color = Color.white;
-                GUI.DrawTexture(new Rect(portOuter.x + 5f, portOuter.y + 5f, 88f, 88f), portrait, ScaleMode.ScaleToFit, true);
-            }
-
-            // Content column to the right of the portrait
-            float cx = x + 112f;
-            float barW = 248f;
-
-            // Row 1: 5 Chunky Glowing Ruby Hearts + Form Tag
-            int maxHp = _player.MaxHp;
-            int curHp = _player.CurrentHp;
-            for (int i = 0; i < maxHp; i++)
-            {
-                bool filled = i < curHp;
-                float heartPulse = (filled && curHp <= 2) ? (1f + 0.10f * Mathf.Sin(t * 10f + i)) : 1f;
-                float hs = 24f * heartPulse;
-                float hx = cx + i * 27f - (hs - 24f) * 0.5f;
-                float hy = y + 12f - (hs - 24f) * 0.5f;
-                GUI.color = filled ? Color.white : new Color(0.55f, 0.48f, 0.65f, 0.55f);
-                GUI.DrawTexture(new Rect(hx, hy, hs, hs), filled ? _heartFullTex : _heartEmptyTex);
-            }
-
-            _boldStyle.fontSize = 11;
-            _boldStyle.alignment = TextAnchor.MiddleRight;
-            DrawShadowedText(new Rect(cx + 140f, y + 12f, barW - 140f, 22f),
-                _player.IsTransformed ? "★ MAGICAL" : "NORMAL", _boldStyle,
-                _player.IsTransformed ? new Color(1.0f, 0.66f, 0.96f) : new Color(0.75f, 0.84f, 1f), Color.black, 1.5f);
-
-            // Row 2: Sleek Crimson-Pink HP Strip with Delayed White-Gold Trail
-            float hp01 = Mathf.Clamp01(curHp / (float)maxHp);
-            DrawGlossyGauge(new Rect(cx, y + 40f, barW, 8f), hp01, _heroHpDrain,
-                hp01 > 0.4f ? new Color(1.0f, 0.28f, 0.58f) : new Color(1.0f, 0.16f, 0.24f),
-                new Color(1.0f, 0.92f, 0.58f));
-
-            // Row 3: SILK ENERGY Label ABOVE Bar (ZERO clipping/overlap!) + Luminous Silk Bar
-            int silkPct = Mathf.RoundToInt(_player.SilkGauge01 * 100f);
-            bool silkFull = _player.IsSilkGaugeFull;
-            GUI.color = Color.white;
-            GUI.DrawTexture(new Rect(cx, y + 53f, 15f, 15f), _starIconTex);
-            _boldStyle.fontSize = 11;
-            _boldStyle.alignment = TextAnchor.MiddleLeft;
-            DrawShadowedText(new Rect(cx + 19f, y + 52f, 165f, 17f),
-                silkFull ? "★ [R] ULTIMATE READY!!" : "SILK ENERGY", _boldStyle,
-                silkFull ? new Color(1f, 0.92f, 0.42f) : new Color(0.68f, 0.94f, 1f), Color.black, 1.5f);
-
-            _boldStyle.alignment = TextAnchor.MiddleRight;
-            DrawShadowedText(new Rect(cx + 180f, y + 52f, barW - 180f, 17f),
-                $"{silkPct}%", _boldStyle,
-                silkFull ? new Color(1f, 0.94f, 0.52f) : new Color(0.86f, 0.96f, 1f), Color.black, 1.5f);
-
-            Color silkCol = silkFull
-                ? Color.Lerp(new Color(1f, 0.86f, 0.26f), new Color(1f, 0.46f, 0.90f), 0.5f + 0.5f * Mathf.Sin(t * 9f))
-                : Color.Lerp(new Color(0.32f, 0.88f, 1.0f), new Color(0.96f, 0.48f, 0.96f), _heroSilkSmooth);
-            DrawGlossyGauge(new Rect(cx, y + 71f, barW, 10f), _heroSilkSmooth, 0f, silkCol, Color.white);
-
-            // Row 4: Compact Air Dash Wing & BGM Indicator
-            bool hasDash = _player.AirDashesRemaining > 0;
-            GUI.color = hasDash ? Color.white : new Color(0.5f, 0.55f, 0.65f, 0.45f);
-            GUI.DrawTexture(new Rect(cx, y + 84f, 15f, 15f), _wingIconTex);
-            _labelStyle.fontSize = 11;
-            _labelStyle.alignment = TextAnchor.MiddleLeft;
-            _labelStyle.normal.textColor = hasDash ? new Color(0.60f, 0.96f, 1f) : new Color(0.55f, 0.62f, 0.76f);
-            GUI.Label(new Rect(cx + 19f, y + 83f, 120f, 16f), hasDash ? "AIR DASH READY" : "RECHARGING", _labelStyle);
-
-            bool bgmMuted = MagicalGirl2DBgm.Instance != null && MagicalGirl2DBgm.Instance.IsMuted;
-            _labelStyle.alignment = TextAnchor.MiddleRight;
-            _labelStyle.normal.textColor = bgmMuted ? new Color(0.65f, 0.65f, 0.75f) : new Color(0.95f, 0.78f, 1f);
-            GUI.Label(new Rect(cx + 130f, y + 83f, barW - 130f, 16f), bgmMuted ? "[M] BGM OFF" : "♪ [M] BGM ON", _labelStyle);
-
-            GUI.color = prev;
-        }
-
-        // ======================================================================
-        // 4. TOP-RIGHT FLOATING STYLE RANK STAMP (DMC / SANABI STYLE — ZERO BOX!)
-        // ======================================================================
-
-        private void DrawStyleRankCluster(float vw, float vh)
-        {
-            int hits = _player.TotalChainHits;
-            string rank = hits >= 20 ? "SSS" : (hits >= 14 ? "SS" : (hits >= 9 ? "S" : (hits >= 5 ? "A" : (hits >= 2 ? "B" : ""))));
-            if (string.IsNullOrEmpty(rank) && _player.TotalShatters == 0 && _player.CurrentNoFloorAirTime < 1.0f) return;
-
-            Color prev = GUI.color;
-            Color rankCol = rank switch
-            {
-                "SSS" => new Color(1.0f, 0.88f, 0.30f),
-                "SS"  => new Color(1.0f, 0.48f, 0.92f),
-                "S"   => new Color(0.45f, 0.96f, 1.0f),
-                "A"   => new Color(0.55f, 0.96f, 0.64f),
-                "B"   => new Color(0.74f, 0.84f, 1.0f),
-                _     => new Color(0.65f, 0.74f, 0.90f)
-            };
-
-            float rx = vw - 220f;
-            float ry = 18f;
-
-            // Soft right-anchored glow scrim
-            GUI.color = new Color(0.04f, 0.04f, 0.14f, 0.62f);
-            GUI.DrawTexture(new Rect(rx, ry + 4f, 204f, 80f), _gradLeftFadeTex);
-
-            if (!string.IsNullOrEmpty(rank))
-            {
-                float bounce = _rankBounceTimer > 0f ? (1f + Mathf.Sin((_rankBounceTimer / 0.26f) * Mathf.PI) * 0.28f) : 1f;
-                GUI.color = new Color(rankCol.r, rankCol.g, rankCol.b, 0.30f);
-                GUI.DrawTexture(new Rect(vw - 135f, ry - 14f, 128f, 108f), _radialGlowTex);
-
-                _rankStyle.fontSize = Mathf.RoundToInt(46f * bounce);
-                _rankStyle.alignment = TextAnchor.MiddleRight;
-                DrawShadowedText(new Rect(rx, ry, 194f, 52f), rank, _rankStyle, rankCol, new Color(0.15f, 0.02f, 0.18f, 0.92f), 3f);
-            }
-
-            _boldStyle.fontSize = 14;
-            _boldStyle.alignment = TextAnchor.MiddleRight;
-            DrawShadowedText(new Rect(rx, ry + 50f, 194f, 20f),
-                hits > 0 ? $"{hits} HITS  ·  KO {_player.TotalShatters}" : $"AIR {_player.CurrentNoFloorAirTime:F1}s  ·  KO {_player.TotalShatters}",
-                _boldStyle, new Color(0.92f, 0.96f, 1f), Color.black, 1.5f);
-
-            GUI.color = new Color(rankCol.r, rankCol.g, rankCol.b, 0.85f);
-            GUI.DrawTexture(new Rect(rx + 28f, ry + 74f, 166f, 2f), _gradLeftFadeTex);
-            GUI.color = prev;
-        }
-
-        // ======================================================================
-        // 5. TOP-CENTER SLEEK FLOATING OBJECTIVE RIBBON
-        // ======================================================================
-
-        private void DrawObjectiveRibbon(float vw, float vh)
-        {
-            Color prev = GUI.color;
-            float w = 440f;
-            float x = (vw - w) * 0.5f;
-            float y = 16f;
-
-            // Smooth center-weighted fading ribbon (no clunky rectangle!)
-            GUI.color = new Color(0.04f, 0.05f, 0.14f, 0.80f);
-            GUI.DrawTexture(new Rect(x, y, w, 50f), _gradCenterFadeTex);
-
-            GUI.color = new Color(_objectiveAccent.r, _objectiveAccent.g, _objectiveAccent.b, 0.85f);
-            GUI.DrawTexture(new Rect(x + 36f, y, w - 72f, 2f), _gradCenterFadeTex);
-            GUI.color = new Color(_objectiveAccent.r, _objectiveAccent.g, _objectiveAccent.b, 0.45f);
-            GUI.DrawTexture(new Rect(x + 64f, y + 48f, w - 128f, 1.5f), _gradCenterFadeTex);
-
-            _centerStyle.fontSize = 14;
-            _centerStyle.fontStyle = FontStyle.Bold;
-            DrawShadowedText(new Rect(x, y + 5f, w, 21f), _objectiveTitle, _centerStyle, _objectiveAccent, Color.black, 1.5f);
-
-            if (!string.IsNullOrEmpty(_objectiveSub))
-            {
-                _centerStyle.fontSize = 11;
-                _centerStyle.fontStyle = FontStyle.Normal;
-                DrawShadowedText(new Rect(x + 12f, y + 26f, w - 24f, 18f), _objectiveSub, _centerStyle, new Color(0.90f, 0.94f, 1f), Color.black, 1.2f);
-            }
-            GUI.color = prev;
-        }
-
-        // ======================================================================
-        // 6. EDGE NAVIGATION CUE ("GO RIGHT ▶▶" / OFFSCREEN ENEMY)
-        // ======================================================================
-
-        private void DrawNavEdgeCue(float vw, float vh)
-        {
-            float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 7.5f);
-            float nudge = Mathf.Sin(Time.unscaledTime * 7.5f) * 8f * _navArrowDir;
-            float w = 236f;
-            float h = 44f;
-            float x = _navArrowDir > 0 ? (vw - w - 22f + nudge) : (22f + nudge);
-            float y = vh * 0.45f;
-
-            DrawSleekGlassPanel(new Rect(x, y, w, h), new Color(0.06f, 0.05f, 0.16f, 0.86f),
-                Color.Lerp(_navArrowColor, Color.white, pulse * 0.35f));
-
-            _centerStyle.fontSize = 14;
-            _centerStyle.fontStyle = FontStyle.Bold;
-            DrawShadowedText(new Rect(x, y, w, h), _navArrowLabel, _centerStyle,
-                Color.Lerp(_navArrowColor, Color.white, pulse * 0.28f), Color.black, 1.5f);
-        }
-
-        // ======================================================================
-        // 7. GRAND EMPRESS BOSS HEALTH BAR (BOTTOM-CENTER)
-        // ======================================================================
-
-        private void DrawGrandBossBar(float vw, float vh)
-        {
-            Color prev = GUI.color;
-            float w = 640f;
-            float x = (vw - w) * 0.5f;
-            float y = vh - 86f;
-
-            Color frameCol = _bossStaggered
-                ? new Color(1.0f, 0.88f, 0.30f)
-                : (_bossShielded ? new Color(0.45f, 0.94f, 1.0f) : new Color(1.0f, 0.24f, 0.46f));
-
-            // Dramatic fading royal backdrop
-            GUI.color = new Color(0.05f, 0.03f, 0.12f, 0.88f);
-            GUI.DrawTexture(new Rect(x - 36f, y - 6f, w + 72f, 68f), _gradCenterFadeTex);
-
-            // Crown Icon + Boss Title + State Tag
-            GUI.color = Color.white;
-            GUI.DrawTexture(new Rect(x + 4f, y, 22f, 22f), _crownIconTex);
-
-            _boldStyle.fontSize = 14;
-            _boldStyle.alignment = TextAnchor.MiddleLeft;
-            DrawShadowedText(new Rect(x + 32f, y, 360f, 22f), _bossName, _boldStyle, new Color(1f, 0.93f, 0.82f), Color.black, 2f);
-
-            string tag = _bossStaggered
-                ? "★ STAGGERED · 2× DAMAGE!!"
-                : (_bossShielded ? "◆ BARRIER ACTIVE · 위습 우클릭 투척!" : (_bossHp01 <= 0.5f ? "✦ PHASE 2 · ENRAGED ✦" : "PHASE 1"));
-            _boldStyle.fontSize = 12;
-            _boldStyle.alignment = TextAnchor.MiddleRight;
-            DrawShadowedText(new Rect(x + 360f, y, w - 364f, 22f), tag, _boldStyle, frameCol, Color.black, 1.5f);
-
-            // Grand Boss HP Bar with Glowing Border & 50% Phase Divider Notch
-            Rect barR = new Rect(x + 4f, y + 28f, w - 8f, 18f);
-            GUI.color = new Color(frameCol.r, frameCol.g, frameCol.b, 0.72f);
-            GUI.DrawTexture(new Rect(barR.x - 2f, barR.y - 2f, barR.width + 4f, barR.height + 4f), _whiteTex);
-
-            Color fillCol = _bossStaggered
-                ? new Color(1.0f, 0.84f, 0.26f)
-                : (_bossShielded ? new Color(0.38f, 0.82f, 1.0f) : new Color(0.96f, 0.18f, 0.42f));
-            DrawGlossyGauge(barR, _bossHp01, _bossHpDrain01, fillCol, new Color(1.0f, 0.94f, 0.62f));
-
-            // 50% Phase Enrage Marker Notch
-            GUI.color = new Color(1f, 0.94f, 0.64f, 0.90f);
-            GUI.DrawTexture(new Rect(barR.x + barR.width * 0.5f - 1f, barR.y - 2f, 2f, barR.height + 4f), _whiteTex);
-
-            GUI.color = prev;
-        }
-
-        // ======================================================================
-        // 8. SLEEK CUT-IN RIBBON (TRANSFORMATION / BOSS WARNING)
-        // ======================================================================
-
-        private void DrawSleekCutInRibbon(float vw, float vh)
-        {
-            float p = 1f - Mathf.Clamp01(_cutInTimer / _cutInDuration);
-            float easeIn = 1f - Mathf.Pow(1f - Mathf.Clamp01(p / 0.18f), 3f);
-            float exit = Mathf.Clamp01((p - 0.78f) / 0.22f);
-            float alpha = (1f - exit) * Mathf.Clamp01(easeIn * 1.4f);
-
-            float h = 114f;
-            float y = vh * 0.34f;
-            float slideX = (1f - easeIn) * 140f - exit * 120f;
-
-            Color prev = GUI.color;
-            GUI.color = new Color(0.04f, 0.04f, 0.14f, 0.86f * alpha);
-            GUI.DrawTexture(new Rect(0, y, vw, h), _gradCenterFadeTex);
-
-            GUI.color = new Color(_cutInAccent.r, _cutInAccent.g, _cutInAccent.b, alpha);
-            GUI.DrawTexture(new Rect(0, y, vw, 3f), _gradCenterFadeTex);
-            GUI.DrawTexture(new Rect(0, y + h - 3f, vw, 3f), _gradCenterFadeTex);
-
-            float cx = vw * 0.5f - 280f + slideX;
-            if (_cutInPortrait != null)
-            {
-                DrawSleekGlassPanel(new Rect(cx, y + 11f, 92f, 92f), new Color(0.08f, 0.06f, 0.20f, 0.96f * alpha), new Color(_cutInAccent.r, _cutInAccent.g, _cutInAccent.b, alpha));
-                GUI.color = new Color(1f, 1f, 1f, alpha);
-                GUI.DrawTexture(new Rect(cx + 4f, y + 15f, 84f, 84f), _cutInPortrait, ScaleMode.ScaleToFit, true);
-            }
-
-            _logoStyle.fontSize = 34;
-            _logoStyle.alignment = TextAnchor.MiddleLeft;
-            DrawShadowedText(new Rect(cx + 112f, y + 16f, 520f, 46f), _cutInTitle, _logoStyle,
-                new Color(_cutInAccent.r, _cutInAccent.g, _cutInAccent.b, alpha), Color.black, 3f);
-
-            _boldStyle.fontSize = 16;
-            _boldStyle.alignment = TextAnchor.MiddleLeft;
-            DrawShadowedText(new Rect(cx + 114f, y + 66f, 520f, 26f), _cutInSub, _boldStyle,
-                new Color(0.95f, 0.96f, 1f, alpha), Color.black, 2f);
-
-            GUI.color = prev;
-        }
-
-        // ======================================================================
-        // 9. CINEMATIC BACKDROPS, VICTORY/DEFEAT BANNERS & RESULT MODAL
-        // ======================================================================
-
-        private void DrawUltimateBackdrop(float vw, float vh)
-        {
-            Color prev = GUI.color;
-            GUI.color = new Color(0.03f, 0.02f, 0.11f, _ultimateDimAlpha * 0.68f);
-            GUI.DrawTexture(new Rect(0, 0, vw, vh), _whiteTex);
-
-            float barH = 44f * _ultimateDimAlpha;
-            GUI.color = new Color(0.02f, 0.01f, 0.07f, 0.95f * _ultimateDimAlpha);
-            GUI.DrawTexture(new Rect(0, 0, vw, barH), _whiteTex);
-            GUI.DrawTexture(new Rect(0, vh - barH, vw, barH), _whiteTex);
-
-            GUI.color = new Color(1.0f, 0.86f, 0.34f, 0.92f * _ultimateDimAlpha);
-            GUI.DrawTexture(new Rect(0, barH, vw, 2.5f), _whiteTex);
-            GUI.DrawTexture(new Rect(0, vh - barH - 2.5f, vw, 2.5f), _whiteTex);
-
-            // Radiant horizontal light streaks
-            float t = Time.unscaledTime * 22f;
-            for (int i = 0; i < 8; i++)
-            {
-                float sy = ((i * 97f + t * 12f) % (vh - barH * 2f)) + barH;
-                float sw = 200f + (i % 3) * 140f;
-                float sx = ((t * (260f + i * 38f) + i * 240f) % (vw + sw)) - sw;
-                GUI.color = (i % 2 == 0)
-                    ? new Color(1f, 0.88f, 0.38f, 0.34f * _ultimateDimAlpha)
-                    : new Color(0.46f, 0.96f, 1f, 0.28f * _ultimateDimAlpha);
-                GUI.DrawTexture(new Rect(sx, sy, sw, 2f), _gradCenterFadeTex);
-            }
-            GUI.color = prev;
-        }
-
-        private void DrawDefeatBackdrop(float vw, float vh)
-        {
-            Color prev = GUI.color;
-            GUI.color = new Color(0.08f, 0.02f, 0.10f, _defeatDimAlpha * 0.66f);
-            GUI.DrawTexture(new Rect(0, 0, vw, vh), _whiteTex);
-
-            float barH = 42f * _defeatDimAlpha;
-            GUI.color = new Color(0.04f, 0.01f, 0.06f, 0.94f * _defeatDimAlpha);
-            GUI.DrawTexture(new Rect(0, 0, vw, barH), _whiteTex);
-            GUI.DrawTexture(new Rect(0, vh - barH, vw, barH), _whiteTex);
-
-            GUI.color = new Color(1.0f, 0.24f, 0.44f, 0.85f * _defeatDimAlpha);
-            GUI.DrawTexture(new Rect(0, barH, vw, 2f), _whiteTex);
-            GUI.DrawTexture(new Rect(0, vh - barH - 2f, vw, 2f), _whiteTex);
-            GUI.color = prev;
-        }
-
-        private void DrawDramaticBanner(float vw, float vh, string title, string sub, Color accent, Color subCol, Texture2D icon)
-        {
-            Color prev = GUI.color;
-            float w = 620f;
-            float h = 98f;
-            float x = (vw - w) * 0.5f;
-            float y = vh * 0.20f;
-
-            GUI.color = new Color(0.04f, 0.03f, 0.12f, 0.88f);
-            GUI.DrawTexture(new Rect(x - 40f, y, w + 80f, h), _gradCenterFadeTex);
-            GUI.color = accent;
-            GUI.DrawTexture(new Rect(x, y, w, 2.5f), _gradCenterFadeTex);
-            GUI.DrawTexture(new Rect(x, y + h - 2.5f, w, 2.5f), _gradCenterFadeTex);
-
-            if (icon != null)
-            {
-                GUI.color = Color.white;
-                GUI.DrawTexture(new Rect(x + 44f, y + 36f, 24f, 24f), icon);
-                GUI.DrawTexture(new Rect(x + w - 68f, y + 36f, 24f, 24f), icon);
-            }
-
-            _logoStyle.fontSize = 34;
-            _logoStyle.alignment = TextAnchor.MiddleCenter;
-            DrawShadowedText(new Rect(x, y + 12f, w, 46f), title, _logoStyle, accent, Color.black, 3f);
-
-            _centerStyle.fontSize = 15;
-            _centerStyle.fontStyle = FontStyle.Bold;
-            DrawShadowedText(new Rect(x + 20f, y + 60f, w - 40f, 24f), sub, _centerStyle, subCol, Color.black, 1.5f);
-            GUI.color = prev;
-        }
-
-        private void DrawFloatingToast(float vw, float vh, string msg)
-        {
-            Color prev = GUI.color;
-            float w = 420f;
-            float x = 22f;
-            float y = 122f;
-            GUI.color = new Color(0.05f, 0.05f, 0.14f, 0.72f);
-            GUI.DrawTexture(new Rect(x, y, w, 26f), _gradRightFadeTex);
-            GUI.color = new Color(1.0f, 0.86f, 0.34f, 0.88f);
-            GUI.DrawTexture(new Rect(x, y, 3f, 26f), _whiteTex);
-
-            _boldStyle.fontSize = 12;
-            _boldStyle.alignment = TextAnchor.MiddleLeft;
-            DrawShadowedText(new Rect(x + 12f, y, w - 16f, 26f), msg, _boldStyle, new Color(1f, 0.95f, 0.76f), Color.black, 1.2f);
-            GUI.color = prev;
-        }
-
-        private void DrawGlassResultModal(float vw, float vh)
-        {
-            Color prev = GUI.color;
-            GUI.color = new Color(0.03f, 0.02f, 0.09f, 0.76f);
-            GUI.DrawTexture(new Rect(0, 0, vw, vh), _whiteTex);
-
-            float w = 520f;
-            float h = 390f;
-            float x = (vw - w) * 0.5f;
-            float y = (vh - h) * 0.5f;
-
-            Color accent = _resultCleared ? new Color(1.0f, 0.86f, 0.32f) : new Color(1.0f, 0.28f, 0.46f);
-            DrawSleekGlassPanel(new Rect(x, y, w, h), new Color(0.06f, 0.06f, 0.16f, 0.96f), accent);
-
-            // Soft emblem watermark behind rank
-            if (_titleEmblemTex != null)
-            {
-                GUI.color = new Color(accent.r, accent.g, accent.b, 0.18f);
-                GUI.DrawTexture(new Rect(x + (w - 170f) * 0.5f, y + 48f, 170f, 170f), _titleEmblemTex, ScaleMode.ScaleToFit, true);
-            }
-
-            _centerStyle.fontSize = 14;
-            _centerStyle.fontStyle = FontStyle.Bold;
-            DrawShadowedText(new Rect(x, y + 22f, w, 24f),
-                _resultCleared ? "✦  STAGE 1 COMPLETE  ✦" : "✦  SILK SEVERED  ✦", _centerStyle,
-                _resultCleared ? new Color(0.55f, 0.96f, 1f) : new Color(1f, 0.56f, 0.72f), Color.black, 1.5f);
-
-            _logoStyle.fontSize = _resultCleared ? 64 : 46;
-            _logoStyle.alignment = TextAnchor.MiddleCenter;
-            DrawShadowedText(new Rect(x, y + 54f, w, 78f),
-                _resultCleared ? $"RANK  {_resultRank}" : "STAGE FAILED", _logoStyle, accent, Color.black, 4f);
-
-            GUI.color = new Color(accent.r, accent.g, accent.b, 0.55f);
-            GUI.DrawTexture(new Rect(x + 48f, y + 142f, w - 96f, 2f), _gradCenterFadeTex);
-
-            _centerStyle.fontSize = 15;
-            _centerStyle.fontStyle = FontStyle.Normal;
-            DrawShadowedText(new Rect(x + 36f, y + 162f, w - 72f, 120f), _resultDetails, _centerStyle, new Color(0.92f, 0.95f, 1f), Color.black, 1.5f);
-
-            Rect retryBtn = new Rect(x + (w - 280f) * 0.5f, y + h - 78f, 280f, 50f);
-            bool hover = retryBtn.Contains(Event.current.mousePosition);
-            DrawModernActionButton(retryBtn, "↻   다시 도전  (RETRY)", hover, accent, new Color(1f, 0.94f, 0.68f), isPrimary: true);
-            if (GUI.Button(retryBtn, GUIContent.none, GUIStyle.none))
-            {
-                var cb = _onRetryClicked;
-                HideResultScreen();
-                cb?.Invoke();
-            }
-
-            GUI.color = prev;
-        }
-
-        // ======================================================================
-        // MODERN UI DRAWING PRIMITIVES
-        // ======================================================================
-
-        private void DrawSleekGlassPanel(Rect r, Color bg, Color accent)
-        {
-            Color prev = GUI.color;
-            // Subtle soft shadow behind panel
-            GUI.color = new Color(0f, 0f, 0f, 0.45f);
-            GUI.DrawTexture(new Rect(r.x + 4f, r.y + 5f, r.width, r.height), _whiteTex);
-
-            // Deep vertical gradient glass body
-            GUI.color = bg;
-            GUI.DrawTexture(r, _gradVertGlassTex);
-
-            // Crisp thin translucent frame + bright top highlight hairline
-            GUI.color = new Color(accent.r, accent.g, accent.b, 0.42f);
-            GUI.DrawTexture(new Rect(r.x, r.y, r.width, 1.5f), _whiteTex);
-            GUI.DrawTexture(new Rect(r.x, r.yMax - 1.5f, r.width, 1.5f), _whiteTex);
-            GUI.DrawTexture(new Rect(r.x, r.y, 1.5f, r.height), _whiteTex);
-            GUI.DrawTexture(new Rect(r.xMax - 1.5f, r.y, 1.5f, r.height), _whiteTex);
-
-            // Corner glowing L-ticks (sleek cyber-magical aesthetic, NOT bulky squares!)
-            GUI.color = accent;
-            float tick = 10f;
-            GUI.DrawTexture(new Rect(r.x, r.y, tick, 2.5f), _whiteTex);
-            GUI.DrawTexture(new Rect(r.x, r.y, 2.5f, tick), _whiteTex);
-            GUI.DrawTexture(new Rect(r.xMax - tick, r.y, tick, 2.5f), _whiteTex);
-            GUI.DrawTexture(new Rect(r.xMax - 2.5f, r.y, 2.5f, tick), _whiteTex);
-            GUI.DrawTexture(new Rect(r.x, r.yMax - 2.5f, tick, 2.5f), _whiteTex);
-            GUI.DrawTexture(new Rect(r.x, r.yMax - tick, 2.5f, tick), _whiteTex);
-            GUI.DrawTexture(new Rect(r.xMax - tick, r.yMax - 2.5f, tick, 2.5f), _whiteTex);
-            GUI.DrawTexture(new Rect(r.xMax - 2.5f, r.yMax - tick, 2.5f, tick), _whiteTex);
-            GUI.color = prev;
-        }
-
-        private void DrawModernActionButton(Rect r, string label, bool hover, Color colA, Color colB, bool isPrimary)
-        {
-            Color prev = GUI.color;
-            float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 3.6f);
-
-            if (isPrimary)
-            {
-                // Ambient bloom under primary button
-                GUI.color = new Color(colA.r, colA.g, colA.b, hover ? 0.42f : (0.18f + 0.08f * pulse));
-                GUI.DrawTexture(new Rect(r.x - 16f, r.y - 12f, r.width + 32f, r.height + 24f), _radialGlowTex);
-
-                Color fill = hover
-                    ? Color.Lerp(colA, colB, 0.55f)
-                    : Color.Lerp(new Color(0.24f, 0.11f, 0.36f, 0.96f), new Color(0.38f, 0.14f, 0.48f, 0.96f), pulse);
-                DrawSleekGlassPanel(r, fill, hover ? Color.white : colB);
-
-                // Sliding glossy sheen across primary button
-                float sx = ((Time.unscaledTime * 110f) % (r.width + 120f)) - 60f;
-                GUI.color = new Color(1f, 0.98f, 0.86f, hover ? 0.28f : 0.14f);
-                GUI.DrawTexture(new Rect(Mathf.Clamp(r.x + sx, r.x, r.xMax - 30f), r.y + 2f, 44f, r.height - 4f), _gradCenterFadeTex);
-            }
-            else
-            {
-                Color fill = hover ? new Color(0.12f, 0.18f, 0.34f, 0.95f) : new Color(0.06f, 0.08f, 0.18f, 0.86f);
-                DrawSleekGlassPanel(r, fill, hover ? colB : colA);
-            }
-
-            _centerStyle.fontSize = isPrimary ? 17 : 14;
-            _centerStyle.fontStyle = FontStyle.Bold;
-            DrawShadowedText(r, label, _centerStyle,
-                isPrimary ? new Color(1f, 0.97f, 0.84f) : new Color(0.84f, 0.96f, 1f), Color.black, 1.8f);
-            GUI.color = prev;
-        }
-
-        private void DrawAccentPill(Rect r, string text, Color accent)
-        {
-            Color prev = GUI.color;
-            GUI.color = new Color(accent.r * 0.22f, accent.g * 0.22f, accent.b * 0.28f, 0.78f * accent.a);
-            GUI.DrawTexture(r, _whiteTex);
-            GUI.color = new Color(accent.r, accent.g, accent.b, 0.85f * accent.a);
-            GUI.DrawTexture(new Rect(r.x, r.y, 3f, r.height), _whiteTex);
-            GUI.DrawTexture(new Rect(r.x, r.yMax - 1f, r.width, 1f), _gradRightFadeTex);
-
-            _boldStyle.fontSize = 11;
-            _boldStyle.alignment = TextAnchor.MiddleCenter;
-            DrawShadowedText(r, text, _boldStyle, new Color(0.95f, 0.97f, 1f, accent.a), Color.black, 1.2f);
-            GUI.color = prev;
-        }
-
-        private void DrawGlossyGauge(Rect r, float fill01, float drain01, Color fillCol, Color drainCol)
-        {
-            Color prev = GUI.color;
-            GUI.color = new Color(0.05f, 0.05f, 0.13f, 0.92f);
-            GUI.DrawTexture(r, _whiteTex);
-
-            if (drain01 > fill01)
-            {
-                GUI.color = drainCol;
-                GUI.DrawTexture(new Rect(r.x, r.y, r.width * Mathf.Clamp01(drain01), r.height), _whiteTex);
-            }
-            if (fill01 > 0.001f)
-            {
-                float fw = r.width * Mathf.Clamp01(fill01);
-                GUI.color = fillCol;
-                GUI.DrawTexture(new Rect(r.x, r.y, fw, r.height), _whiteTex);
-                // Top specular glass highlight
-                GUI.color = new Color(1f, 1f, 1f, 0.36f);
-                GUI.DrawTexture(new Rect(r.x, r.y, fw, Mathf.Max(2f, r.height * 0.34f)), _whiteTex);
-                // Bright leading energy tip
-                if (fw > 4f)
-                {
-                    GUI.color = new Color(1f, 0.98f, 0.90f, 0.85f);
-                    GUI.DrawTexture(new Rect(r.x + fw - 3f, r.y, 3f, r.height), _whiteTex);
-                }
-            }
-            GUI.color = prev;
-        }
-
-        private void DrawShadowedText(Rect r, string text, GUIStyle style, Color mainCol, Color shadowCol, float offset)
-        {
-            Color prev = GUI.color;
-            GUI.color = Color.white;
-            style.normal.textColor = shadowCol;
-            GUI.Label(new Rect(r.x + offset, r.y + offset, r.width, r.height), text, style);
-            style.normal.textColor = mainCol;
-            GUI.Label(r, text, style);
-            GUI.color = prev;
-        }
-
-        private void EnsureStyles()
-        {
-            if (_labelStyle != null) return;
-            _labelStyle = new GUIStyle(GUI.skin.label) { wordWrap = false, clipping = TextClipping.Overflow };
-            _boldStyle = new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold, wordWrap = false, clipping = TextClipping.Overflow };
-            _centerStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, wordWrap = false, clipping = TextClipping.Overflow };
-            _rightStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleRight, fontStyle = FontStyle.Bold, wordWrap = false, clipping = TextClipping.Overflow };
-            _logoStyle = new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, wordWrap = false, clipping = TextClipping.Overflow };
-            _rankStyle = new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.BoldAndItalic, alignment = TextAnchor.MiddleRight, wordWrap = false, clipping = TextClipping.Overflow };
-        }
-
-        // ======================================================================
-        // SMOOTH PROCEDURAL GRADIENT & ICON TEXTURE GENERATORS
-        // ======================================================================
-
-        private void BuildUiTextures()
-        {
-            _whiteTex = new Texture2D(1, 1, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear };
-            _whiteTex.SetPixel(0, 0, Color.white);
-            _whiteTex.Apply();
-
-            _gradRightFadeTex = BuildHorizontalGradient(128, u => Mathf.Pow(1f - u, 1.35f));
-            _gradLeftFadeTex = BuildHorizontalGradient(128, u => Mathf.Pow(u, 1.35f));
-            _gradCenterFadeTex = BuildHorizontalGradient(128, u => Mathf.Sin(u * Mathf.PI));
-            _gradVertGlassTex = BuildVerticalGradient(64);
-            _radialGlowTex = BuildRadialGlow(96);
-            _barShimmerTex = _gradCenterFadeTex;
-
-            _heartFullTex = BuildPixelIcon(new[]
-            {
-                "................",
-                "..####....####..",
-                ".######..######.",
-                "###WW###########",
-                "##WW############",
-                "##W#############",
-                "################",
-                ".##############.",
-                "..############..",
-                "...##########...",
-                "....########....",
-                ".....######.....",
-                "......####......",
-                ".......##.......",
-                "................",
-                "................"
-            }, new Color(1.0f, 0.24f, 0.56f), new Color(1.0f, 0.90f, 0.96f), new Color(0.28f, 0.04f, 0.14f));
-
-            _heartEmptyTex = BuildPixelIcon(new[]
-            {
-                "................",
-                "..####....####..",
-                ".#....#..#....#.",
-                "#......##......#",
-                "#..............#",
-                "#..............#",
-                "#..............#",
-                ".#............#.",
-                "..#..........#..",
-                "...#........#...",
-                "....#......#....",
-                ".....#....#.....",
-                "......#..#......",
-                ".......##.......",
-                "................",
-                "................"
-            }, new Color(0.56f, 0.44f, 0.68f, 0.85f), Color.white, new Color(0.10f, 0.06f, 0.18f));
-
-            _starIconTex = BuildPixelIcon(new[]
-            {
-                ".......#........",
-                ".......#........",
-                "......###.......",
-                "......#W#.......",
-                ".....##W##......",
-                "..####WWW####...",
-                "####WWWWWWW####.",
-                "..####WWW####...",
-                ".....##W##......",
-                "......#W#.......",
-                "......###.......",
-                ".......#........",
-                ".......#........",
-                "................",
-                "................",
-                "................"
-            }, new Color(1.0f, 0.84f, 0.28f), new Color(1.0f, 0.98f, 0.85f), new Color(0.28f, 0.14f, 0.04f));
-
-            _wingIconTex = BuildPixelIcon(new[]
-            {
-                "................",
-                "..........####..",
-                "........######..",
-                "......####WW##..",
-                "....####WWWW#...",
-                "..#####WWW##....",
-                ".#####WW###.....",
-                ".####W####......",
-                "..######........",
-                "...####.........",
-                "....##..........",
-                "................",
-                "................",
-                "................",
-                "................",
-                "................"
-            }, new Color(0.42f, 0.94f, 1.0f), new Color(0.92f, 1.0f, 1.0f), new Color(0.08f, 0.22f, 0.36f));
-
-            _crownIconTex = BuildPixelIcon(new[]
-            {
-                "................",
-                ".......##.......",
-                ".#....#WW#....#.",
-                ".##...####...##.",
-                ".###.##WW##.###.",
-                ".##############.",
-                "..###W####W###..",
-                "..############..",
-                "..############..",
-                "..WWWWWWWWWWWW..",
-                "..############..",
-                "................",
-                "................",
-                "................",
-                "................",
-                "................"
-            }, new Color(1.0f, 0.82f, 0.24f), new Color(1.0f, 0.98f, 0.78f), new Color(0.32f, 0.14f, 0.06f));
-        }
-
-        private static Texture2D BuildHorizontalGradient(int width, System.Func<float, float> alphaFn)
-        {
-            var tex = new Texture2D(width, 2, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
-            for (int x = 0; x < width; x++)
-            {
-                float a = Mathf.Clamp01(alphaFn(x / (float)(width - 1)));
-                var c = new Color(1f, 1f, 1f, a);
-                tex.SetPixel(x, 0, c);
-                tex.SetPixel(x, 1, c);
+                var c = new Color(1f, 1f, 1f, Mathf.Clamp01(alphaFn(x / (float)(w - 1))));
+                tex.SetPixel(x, 0, c); tex.SetPixel(x, 1, c);
             }
             tex.Apply();
-            return tex;
+            return Sprite.Create(tex, new Rect(0, 0, w, 2), new Vector2(0.5f, 0.5f), 100f);
         }
 
-        private static Texture2D BuildVerticalGradient(int height)
-        {
-            var tex = new Texture2D(2, height, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
-            for (int y = 0; y < height; y++)
-            {
-                float u = y / (float)(height - 1);
-                float lum = Mathf.Lerp(0.82f, 1.18f, u);
-                var c = new Color(lum, lum, lum, 1f);
-                tex.SetPixel(0, y, c);
-                tex.SetPixel(1, y, c);
-            }
-            tex.Apply();
-            return tex;
-        }
-
-        private static Texture2D BuildRadialGlow(int size)
+        private static Sprite BuildRadialGlowSprite(int size)
         {
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
             float half = size * 0.5f;
@@ -1392,47 +1725,77 @@ namespace MagicalGirl2D
                 {
                     float dx = (x - half) / half;
                     float dy = (y - half) / half;
-                    float r = Mathf.Sqrt(dx * dx + dy * dy);
-                    float a = Mathf.Pow(Mathf.Clamp01(1f - r), 2.2f);
+                    float a = Mathf.Pow(Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy)), 2.2f);
                     tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
                 }
             }
             tex.Apply();
-            return tex;
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
         }
 
-        private static Texture2D BuildPixelIcon(string[] rows, Color main, Color hi, Color outline)
+        private static Sprite BuildHeartSprite(bool filled)
         {
-            int h = rows.Length;
-            int w = rows[0].Length;
-            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
-            for (int y = 0; y < h; y++)
+            const int s = 64;
+            var tex = new Texture2D(s, s, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            for (int y = 0; y < s; y++)
             {
-                string row = rows[h - 1 - y];
-                for (int x = 0; x < w; x++)
+                for (int x = 0; x < s; x++)
                 {
-                    char ch = x < row.Length ? row[x] : '.';
-                    Color col = Color.clear;
-                    if (ch == '#') col = main;
-                    else if (ch == 'W') col = hi;
-                    else if (ch == '.')
+                    // Smooth signed heart implicit curve (faceted jewel look!)
+                    float nx = (x / (float)(s - 1) - 0.5f) * 2.55f;
+                    float ny = (y / (float)(s - 1) - 0.44f) * 2.55f;
+                    float a = nx * nx + ny * ny - 1f;
+                    float f = a * a * a - nx * nx * ny * ny * ny;
+
+                    if (f <= 0f)
                     {
-                        bool adj = IsSolid(rows, w, h, x + 1, y) || IsSolid(rows, w, h, x - 1, y)
-                                || IsSolid(rows, w, h, x, y + 1) || IsSolid(rows, w, h, x, y - 1);
-                        if (adj) col = outline;
+                        if (filled)
+                        {
+                            // Glossy faceted ruby-rose jewel shading + gold rim
+                            bool rim = f > -0.14f;
+                            float spec = Mathf.Clamp01(1f - Mathf.Sqrt((nx + 0.38f) * (nx + 0.38f) + (ny - 0.35f) * (ny - 0.35f)) * 2.1f);
+                            Color core = Color.Lerp(new Color(0.86f, 0.12f, 0.42f, 1f), new Color(1.0f, 0.46f, 0.72f, 1f), Mathf.Clamp01(ny * 0.5f + 0.6f));
+                            core = Color.Lerp(core, new Color(1f, 0.96f, 0.98f, 1f), spec * 0.85f);
+                            Color col = rim ? new Color(1.0f, 0.86f, 0.44f, 1f) : core;
+                            tex.SetPixel(x, y, col);
+                        }
+                        else
+                        {
+                            bool rim = f > -0.18f;
+                            tex.SetPixel(x, y, rim ? new Color(0.72f, 0.62f, 0.86f, 0.85f) : new Color(0.08f, 0.05f, 0.16f, 0.55f));
+                        }
                     }
-                    tex.SetPixel(x, y, col);
+                    else if (f < 0.06f)
+                    {
+                        float aa = 1f - f / 0.06f;
+                        tex.SetPixel(x, y, new Color(0.16f, 0.04f, 0.12f, aa * 0.9f));
+                    }
+                    else
+                    {
+                        tex.SetPixel(x, y, Color.clear);
+                    }
                 }
             }
             tex.Apply();
-            return tex;
+            return Sprite.Create(tex, new Rect(0, 0, s, s), new Vector2(0.5f, 0.5f), 100f);
         }
+    }
 
-        private static bool IsSolid(string[] rows, int w, int h, int x, int y)
+    /// <summary>
+    /// Smooth hover scale & click bounce feedback for Painted Ornate Ribbon Buttons!
+    /// </summary>
+    public class OrnateButtonHoverFx : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerDownHandler, IPointerUpHandler
+    {
+        private Vector3 _targetScale = Vector3.one;
+
+        public void OnPointerEnter(PointerEventData eventData) => _targetScale = Vector3.one * 1.06f;
+        public void OnPointerExit(PointerEventData eventData) => _targetScale = Vector3.one;
+        public void OnPointerDown(PointerEventData eventData) => _targetScale = Vector3.one * 0.96f;
+        public void OnPointerUp(PointerEventData eventData) => _targetScale = Vector3.one * 1.06f;
+
+        private void Update()
         {
-            if (x < 0 || x >= w || y < 0 || y >= h) return false;
-            char ch = rows[h - 1 - y][x];
-            return ch == '#' || ch == 'W';
+            transform.localScale = Vector3.Lerp(transform.localScale, _targetScale, Mathf.Min(Time.unscaledDeltaTime * 14f, 1f));
         }
     }
 }
