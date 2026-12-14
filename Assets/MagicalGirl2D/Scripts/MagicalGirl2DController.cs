@@ -133,6 +133,7 @@ namespace MagicalGirl2D
         [SerializeField] private float downDuration = 1.15f;
         [SerializeField] private float victoryDuration = 0.95f;
         [SerializeField] private float transformPhaseDuration = 0.78f;
+        [SerializeField] private float ultimateCooldown = 16.0f;
 
         [Header("Ground Detection & HUD")]
         [SerializeField] private Vector2 groundCheckOffset = new Vector2(0f, -0.02f);
@@ -252,7 +253,8 @@ namespace MagicalGirl2D
         private float _statusTimer;
         private string _portraitMood = "Default";
         private float _portraitMoodTimer;
-        private float _silkGauge = 35f; // Starts with 35% charge so players see the Silk Gauge right away!
+        private float _silkGauge = 0f; // Starts at 0% — earn your Ultimate through stylish combos & dodges!
+        private float _ultimateCooldownTimer;
         private bool _isUltimateActive;
         private bool _inputLocked;
         private MagicalGirl2DBgm _bgm;
@@ -271,7 +273,7 @@ namespace MagicalGirl2D
             int gained = _currentHp - prev;
             SetPortraitMood("SmileHappy", 1.1f);
             ShowStatus(gained > 0 ? $"★ 마력 회복 물약! HP +{gained} 회복! ({_currentHp}/{MaxHp})" : "★ HP가 이미 가득 찼습니다! (+실 게이지 25%)");
-            if (gained == 0) AddSilkGauge(25f);
+            if (gained == 0) AddSilkGauge(12f);
         }
 
         public void PlayVictoryCelebrationPose()
@@ -318,6 +320,8 @@ namespace MagicalGirl2D
         public bool IsRicochetWindow => _isRicochetWindow;
         public float SilkGauge01 => Mathf.Clamp01(_silkGauge / 100f);
         public bool IsSilkGaugeFull => _silkGauge >= 99.5f;
+        public float UltimateCooldownRemaining => Mathf.Max(0f, _ultimateCooldownTimer);
+        public bool CanCastUltimate => IsSilkGaugeFull && _ultimateCooldownTimer <= 0f;
         public string StatusMessage => _statusMessage;
         public Texture2D ActivePortraitTexture => GetActivePortraitTexture();
         public WireDummyTarget HighlightedDummy => _highlightedDummy;
@@ -328,6 +332,7 @@ namespace MagicalGirl2D
 
         public void AddSilkGauge(float amount)
         {
+            if (_isUltimateActive) return; // Never self-recharge Silk Gauge from Ultimate's own hits!
             _silkGauge = Mathf.Clamp(_silkGauge + amount, 0f, 100f);
         }
 
@@ -638,10 +643,14 @@ namespace MagicalGirl2D
             // --- SIGNATURE PUPPETEER ULTIMATE: [R] "STITCH THE SKY: FINALE!" ---
             if (kb.rKey.wasPressedThisFrame && !_isUltimateActive)
             {
-                if (IsSilkGaugeFull)
+                if (CanCastUltimate)
                 {
                     StartCoroutine(PuppeteerFinaleRoutine());
                     return;
+                }
+                else if (IsSilkGaugeFull && _ultimateCooldownTimer > 0f)
+                {
+                    ShowStatus($"필살기 쿨타임 대기 중 ({Mathf.CeilToInt(_ultimateCooldownTimer)}초 남음)");
                 }
                 else
                 {
@@ -890,6 +899,7 @@ namespace MagicalGirl2D
                 if (_statusTimer <= 0f) _statusMessage = "";
             }
             if (_dashCooldownTimer > 0f) _dashCooldownTimer -= Time.deltaTime;
+            if (_ultimateCooldownTimer > 0f) _ultimateCooldownTimer = Mathf.Max(0f, _ultimateCooldownTimer - Time.deltaTime);
             if (_portraitMoodTimer > 0f)
             {
                 _portraitMoodTimer -= Time.deltaTime;
@@ -1380,11 +1390,11 @@ namespace MagicalGirl2D
             }
         }
 
-        private void RegisterComboHit()
+        private void RegisterComboHit(bool grantSilk = true)
         {
             _totalChainHits++;
             _chainDisplayTimer = 2.8f;
-            AddSilkGauge(8.5f);
+            if (grantSilk) AddSilkGauge(3.4f);
         }
 
         // ======================================================================
@@ -2027,8 +2037,8 @@ namespace MagicalGirl2D
             // Refresh all aerial mobility & reward style combo!
             _airDashesRemaining = maxAirDashes;
             _airComboUsedInChain = 0;
-            AddSilkGauge(22f);
-            for (int i = 0; i < 3; i++) RegisterComboHit();
+            AddSilkGauge(9.0f);
+            for (int i = 0; i < 3; i++) RegisterComboHit(grantSilk: false);
 
             SetPortraitMood("SparkleStar", 0.75f);
             if (_audio != null) _audio.PlayPerfectDodge();
@@ -2317,7 +2327,8 @@ namespace MagicalGirl2D
             _perfectDodgeTimer = 0f;
             _hitstopRemaining = 0f;
             _currentHp = Mathf.Max(1, maxPlayerHp);
-            _silkGauge = 35f;
+            _silkGauge = 0f;
+            _ultimateCooldownTimer = 0f;
             _totalChainHits = 0;
             _totalShatters = 0;
             _perfectDodgeCount = 0;
@@ -2467,6 +2478,7 @@ namespace MagicalGirl2D
             _isUltimateActive = true;
             _isBusy = true;
             _silkGauge = 0f;
+            _ultimateCooldownTimer = ultimateCooldown;
             _invincibilityTimer = Mathf.Max(_invincibilityTimer, 2.85f);
 
             if (_isSwinging || _isShootingWire) StopWireSwing(false);
@@ -2834,16 +2846,17 @@ namespace MagicalGirl2D
             foreach (var d in targets)
             {
                 if (d == null || !d.IsAlive) continue;
+                // Let OnUltimateStrikeWorld handle NightmareBoss cleanly ONCE (prevents double-hit boss deletion!)
+                if (d.GetComponent<NightmareBoss>() != null) continue;
                 d.OnWireBindRelease();
                 Vector2 dir = ((Vector2)(d.AttachCenterWorld - heroCenter)).normalized;
                 if (dir.sqrMagnitude < 0.01f) dir = Vector2.right;
-                bool defeated = d.OnWireSlashHit(dir, isFinisher: true, damage: 10);
+                bool defeated = d.OnWireSlashHit(dir, isFinisher: true, damage: 7);
                 if (defeated) { kills++; _totalShatters++; }
-                RegisterComboHit();
-                RegisterComboHit();
+                RegisterComboHit(grantSilk: false);
             }
 
-            OnUltimateStrikeWorld?.Invoke(heroCenter, 26.0f, 12);
+            OnUltimateStrikeWorld?.Invoke(heroCenter, 26.0f, 8);
 
             _airDashesRemaining = maxAirDashes;
             _airComboUsedInChain = 0;

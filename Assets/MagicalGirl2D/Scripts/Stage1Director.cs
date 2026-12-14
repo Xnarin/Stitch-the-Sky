@@ -548,8 +548,8 @@ namespace MagicalGirl2D
                 if (active)
                 {
                     d.ConfigureDummy(d.weightClass, d.isAerial, Vector2.zero,
-                        hp: d.IsHeavy ? 8 : 4, patrolAmp: Vector2.zero, patrolSpd: 1.45f,
-                        enableAI: true, firstAttackDelay: 1.2f, respawn: allowRespawn);
+                        hp: d.IsHeavy ? 10 : 5, patrolAmp: Vector2.zero, patrolSpd: 1.55f,
+                        enableAI: true, firstAttackDelay: 1.0f, respawn: allowRespawn);
                 }
             }
         }

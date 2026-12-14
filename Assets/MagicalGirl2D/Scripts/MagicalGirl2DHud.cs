@@ -644,18 +644,25 @@ namespace MagicalGirl2D
                 }
             }
 
-            bool silkFull = _player.IsSilkGaugeFull;
+            bool silkFull = _player.CanCastUltimate;
+            bool silkCooling = _player.IsSilkGaugeFull && _player.UltimateCooldownRemaining > 0.05f;
             if (_heroSilkFillImg != null)
             {
                 _heroSilkFillImg.fillAmount = _heroSilkSmooth;
                 _heroSilkFillImg.color = silkFull
                     ? Color.Lerp(new Color(1f, 0.88f, 0.30f), new Color(1f, 0.46f, 0.92f), 0.5f + 0.5f * Mathf.Sin(t * 8f))
-                    : Color.Lerp(new Color(0.32f, 0.88f, 1.0f), new Color(0.95f, 0.48f, 0.96f), _heroSilkSmooth);
+                    : (silkCooling
+                        ? new Color(0.62f, 0.48f, 0.96f)
+                        : Color.Lerp(new Color(0.32f, 0.88f, 1.0f), new Color(0.95f, 0.48f, 0.96f), _heroSilkSmooth));
             }
             if (_heroSilkTxt != null)
             {
-                _heroSilkTxt.text = silkFull ? "★ [R] ULTIMATE READY" : $"SILK  {Mathf.RoundToInt(_player.SilkGauge01 * 100f)}%";
-                _heroSilkTxt.color = silkFull ? new Color(1f, 0.94f, 0.52f) : new Color(0.84f, 0.96f, 1f);
+                _heroSilkTxt.text = silkFull
+                    ? "★ [R] ULTIMATE READY"
+                    : (silkCooling
+                        ? $"CD {Mathf.CeilToInt(_player.UltimateCooldownRemaining)}s · [R] 대기"
+                        : $"SILK  {Mathf.RoundToInt(_player.SilkGauge01 * 100f)}%");
+                _heroSilkTxt.color = silkFull ? new Color(1f, 0.94f, 0.52f) : (silkCooling ? new Color(0.86f, 0.78f, 1f) : new Color(0.84f, 0.96f, 1f));
             }
             if (_heroSubStatusTxt != null)
             {

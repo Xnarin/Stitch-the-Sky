@@ -44,13 +44,13 @@ namespace MagicalGirl2D
 
         [Header("Active Combat AI & Attack Patterns (Inspector Tunable — Patched Difficulty!)")]
         public bool enableCombatAI = true;
-        [SerializeField] private float aggroRange = 15.5f;
-        [SerializeField] private float attackCooldown = 2.25f;
-        [SerializeField] private float initialAttackDelay = 1.4f;
-        [SerializeField] private float lightTelegraphDuration = 0.62f;
-        [SerializeField] private float lightProjectileSpeed = 11.2f;
-        [SerializeField] private float heavyTelegraphDuration = 0.92f;
-        [SerializeField] private float heavyPulseRadius = 3.35f;
+        [SerializeField] private float aggroRange = 16.5f;
+        [SerializeField] private float attackCooldown = 1.85f;
+        [SerializeField] private float initialAttackDelay = 1.15f;
+        [SerializeField] private float lightTelegraphDuration = 0.56f;
+        [SerializeField] private float lightProjectileSpeed = 12.6f;
+        [SerializeField] private float heavyTelegraphDuration = 0.82f;
+        [SerializeField] private float heavyPulseRadius = 3.55f;
 
         private SpriteRenderer _sr;
         private SpriteRenderer _bindRingSr;
@@ -121,16 +121,16 @@ namespace MagicalGirl2D
             // Difficulty Patch floor so older scene instances immediately get engaging HP & pacing!
             if (IsHeavy)
             {
-                if (maxHp < 8) maxHp = 8;
-                attackCooldown = Mathf.Min(attackCooldown, 2.95f);
-                heavyTelegraphDuration = Mathf.Min(heavyTelegraphDuration, 0.92f);
+                if (maxHp < 10) maxHp = 10;
+                attackCooldown = Mathf.Min(attackCooldown, 2.40f);
+                heavyTelegraphDuration = Mathf.Min(heavyTelegraphDuration, 0.82f);
             }
             else
             {
-                if (maxHp < 4) maxHp = 4;
-                attackCooldown = Mathf.Min(attackCooldown, 2.25f);
-                lightTelegraphDuration = Mathf.Min(lightTelegraphDuration, 0.62f);
-                lightProjectileSpeed = Mathf.Max(lightProjectileSpeed, 11.2f);
+                if (maxHp < 5) maxHp = 5;
+                attackCooldown = Mathf.Min(attackCooldown, 1.85f);
+                lightTelegraphDuration = Mathf.Min(lightTelegraphDuration, 0.56f);
+                lightProjectileSpeed = Mathf.Max(lightProjectileSpeed, 12.6f);
             }
             _currentHp = Mathf.Max(1, maxHp);
             _hpDrain01 = 1f;
@@ -144,7 +144,7 @@ namespace MagicalGirl2D
             weightClass = weight;
             isAerial = aerial;
             centerOffset = attachOffset;
-            maxHp = hp > 0 ? hp : (weight == WeightClass.Heavy ? 8 : 4);
+            maxHp = hp > 0 ? hp : (weight == WeightClass.Heavy ? 10 : 5);
             _currentHp = maxHp;
             _hpDrain01 = 1f;
             _isAlive = true;
@@ -157,7 +157,7 @@ namespace MagicalGirl2D
             enableCombatAI = enableAI;
             allowRespawn = respawn;
             initialAttackDelay = firstAttackDelay;
-            attackCooldown = (weight == WeightClass.Heavy) ? 2.95f : 2.25f;
+            attackCooldown = (weight == WeightClass.Heavy) ? 2.40f : 1.85f;
             _aiCooldownTimer = Mathf.Max(0.65f, firstAttackDelay);
             UpdateHpPips();
         }

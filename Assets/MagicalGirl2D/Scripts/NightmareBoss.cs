@@ -20,7 +20,7 @@ namespace MagicalGirl2D
     {
         [Header("Boss Tuning (Inspector Tunable)")]
         public string bossDisplayName = "NIGHTMARE MARIONETTE EMPRESS";
-        public int bossMaxHp = 48;
+        public int bossMaxHp = 64;
         public float arenaMinX = 113.0f;
         public float arenaMaxX = 135.0f;
         public float arenaHoverY = 8.1f;
@@ -328,8 +328,11 @@ namespace MagicalGirl2D
             if (!_active || !_dummy.IsAlive) return;
             if (Vector2.Distance(heroPos, transform.position) <= radius + 3.0f)
             {
-                if (_isShielded) BreakBossShield();
-                _dummy.OnWireSlashHit(((Vector2)(transform.position - heroPos)).normalized, isFinisher: true, damage: dmg);
+                bool wasShielded = _isShielded;
+                if (wasShielded) BreakBossShield();
+                // Single crisp tactical burst (never double-stacks 2x stagger on its own shield break!)
+                int applied = wasShielded ? Mathf.Max(4, dmg / 2) : dmg;
+                _dummy.OnWireSlashHit(((Vector2)(transform.position - heroPos)).normalized, isFinisher: true, damage: applied);
             }
         }
 
@@ -492,15 +495,15 @@ namespace MagicalGirl2D
                 {
                     float frac = count > 1 ? (i / (float)(count - 1) - 0.5f) : 0f;
                     float rad = (baseAng + frac * span) * Mathf.Deg2Rad;
-                    EnemyAttackProjectile.Spawn(origin, new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)), _phase2Triggered ? 11.8f : 10.2f);
+                    EnemyAttackProjectile.Spawn(origin, new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)), _phase2Triggered ? 13.0f : 11.4f);
                 }
                 if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayEnemyFire(true);
                 if (MagicalGirl2DVfx.Instance != null)
                     MagicalGirl2DVfx.Instance.SpawnMagicCircle(origin, new Color(1f, 0.22f, 0.36f, 1f), 2.9f, 0.36f, -200f);
-                if (wave == 0) yield return new WaitForSeconds(_phase2Triggered ? 0.30f : 0.40f);
+                if (wave == 0) yield return new WaitForSeconds(_phase2Triggered ? 0.26f : 0.36f);
             }
 
-            _patternCooldown = _phase2Triggered ? 1.25f : 1.75f;
+            _patternCooldown = _phase2Triggered ? 1.05f : 1.48f;
             _isExecutingPattern = false;
         }
 
@@ -519,14 +522,14 @@ namespace MagicalGirl2D
                 Vector3 offset = new Vector3((i % 2 == 0 ? -1.4f : 1.4f), 0.7f - (i % 3) * 0.45f, 0f);
                 Vector3 origin = transform.position + offset;
                 Vector2 dir = ((Vector2)((_player.transform.position + Vector3.up * 0.58f) - origin)).normalized;
-                EnemyAttackProjectile.Spawn(origin, dir, _phase2Triggered ? 13.8f : 12.0f);
+                EnemyAttackProjectile.Spawn(origin, dir, _phase2Triggered ? 14.8f : 13.0f);
                 if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayEnemyFire(false);
                 if (MagicalGirl2DVfx.Instance != null)
                     MagicalGirl2DVfx.Instance.SpawnShockwaveRing(origin, new Color(1f, 0.32f, 0.62f, 1f), 1.3f, 0.16f);
-                yield return new WaitForSeconds(_phase2Triggered ? 0.18f : 0.23f);
+                yield return new WaitForSeconds(_phase2Triggered ? 0.16f : 0.20f);
             }
 
-            _patternCooldown = _phase2Triggered ? 1.20f : 1.65f;
+            _patternCooldown = _phase2Triggered ? 1.00f : 1.42f;
             _isExecutingPattern = false;
         }
 
