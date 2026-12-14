@@ -160,6 +160,36 @@ namespace MagicalGirl2D
         private Text _resultRankTxt;
         private Text _resultDetailsTxt;
 
+        // 12. ESC Cyber-Magical Pause Menu + Top-Right Quick Pause Button
+        private CanvasGroup _pauseGroup;
+        private Text _pauseBgmBtnTxt;
+        private GameObject _pauseCornerBtnObj;
+        private bool _isPaused;
+        private float _savedTimeScaleBeforePause = 1f;
+        private Action _onPauseRetryClicked;
+        private Action _onPauseTitleClicked;
+
+        // 13. Cyber-Dot Side-Scroll Minimap (Bottom-Right)
+        private CanvasGroup _minimapGroup;
+        private RectTransform _minimapTrackRt;
+        private Text _minimapHeaderTxt;
+        private Text _minimapPctTxt;
+        private RectTransform _minimapPlayerBlip;
+        private RectTransform _minimapBossBlip;
+        private RectTransform _minimapRiftBlip;
+        private readonly RectTransform[] _minimapEnemyBlips = new RectTransform[16];
+        private readonly RectTransform[] _minimapPotionBlips = new RectTransform[4];
+        private string _minimapChapterLabel = "CH.1";
+        private bool _minimapRiftVisible;
+        private float _minimapRiftWorldX;
+
+        // 14. Prologue / Chapter Story Pixel Dialogue Bar (Bottom-Center)
+        private CanvasGroup _dialogueGroup;
+        private RawImage _dialoguePortraitImg;
+        private Text _dialogueSpeakerTxt;
+        private Text _dialogueBodyTxt;
+        private bool _dialogueVisible;
+
         // World-Space Hero Micro-HP Bar
         private GameObject _worldBarRoot;
         private SpriteRenderer _worldBarBg;
@@ -208,6 +238,84 @@ namespace MagicalGirl2D
         private Action _onRetryClicked;
 
         public bool IsTitleScreenOpen => _titleVisible;
+        public bool IsPaused => _isPaused;
+
+        public void ConfigurePauseCallbacks(Action onRetry, Action onReturnToTitle)
+        {
+            _onPauseRetryClicked = onRetry;
+            _onPauseTitleClicked = onReturnToTitle;
+        }
+
+        public void SetMinimapContext(string chapterLabel, bool showRift = false, float riftWorldX = -6.5f)
+        {
+            _minimapChapterLabel = string.IsNullOrEmpty(chapterLabel) ? "CH.1" : chapterLabel;
+            _minimapRiftVisible = showRift;
+            _minimapRiftWorldX = riftWorldX;
+        }
+
+        public void ShowDialogueBanner(string speaker, string body, Texture2D portrait = null)
+        {
+            _dialogueVisible = true;
+            if (_dialogueSpeakerTxt != null) _dialogueSpeakerTxt.text = speaker;
+            if (_dialogueBodyTxt != null) _dialogueBodyTxt.text = body;
+            if (_dialoguePortraitImg != null)
+            {
+                Texture2D tex = portrait != null ? portrait : (_player != null ? _player.ActivePortraitTexture : null);
+                _dialoguePortraitImg.texture = tex;
+                _dialoguePortraitImg.gameObject.SetActive(tex != null);
+            }
+            if (_dialogueGroup != null) _dialogueGroup.gameObject.SetActive(true);
+        }
+
+        public void HideDialogueBanner()
+        {
+            _dialogueVisible = false;
+            if (_dialogueGroup != null)
+            {
+                _dialogueGroup.alpha = 0f;
+                _dialogueGroup.gameObject.SetActive(false);
+            }
+        }
+
+        public void SetPaused(bool paused)
+        {
+            if (_titleVisible || _resultVisible) paused = false;
+            if (_isPaused == paused) return;
+            _isPaused = paused;
+            if (_isPaused)
+            {
+                _savedTimeScaleBeforePause = Time.timeScale > 0.01f ? Time.timeScale : 1f;
+                Time.timeScale = 0f;
+                if (_pauseGroup != null)
+                {
+                    _pauseGroup.gameObject.SetActive(true);
+                    _pauseGroup.alpha = 1f;
+                    _pauseGroup.blocksRaycasts = true;
+                    _pauseGroup.interactable = true;
+                }
+                RefreshPauseBgmLabel();
+                if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayWireShoot();
+            }
+            else
+            {
+                Time.timeScale = _savedTimeScaleBeforePause > 0.01f ? _savedTimeScaleBeforePause : 1f;
+                if (_pauseGroup != null)
+                {
+                    _pauseGroup.alpha = 0f;
+                    _pauseGroup.blocksRaycasts = false;
+                    _pauseGroup.interactable = false;
+                    _pauseGroup.gameObject.SetActive(false);
+                }
+                if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayAnchorLatch();
+            }
+        }
+
+        private void RefreshPauseBgmLabel()
+        {
+            if (_pauseBgmBtnTxt == null) return;
+            bool muted = MagicalGirl2DBgm.Instance != null && MagicalGirl2DBgm.Instance.IsMuted;
+            _pauseBgmBtnTxt.text = muted ? "♪  BGM : OFF (켜기)" : "♪  BGM : ON (끄기)";
+        }
 
         public static MagicalGirl2DHud EnsureInstance(MagicalGirl2DController player)
         {
@@ -472,6 +580,17 @@ namespace MagicalGirl2D
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
             float t = Time.unscaledTime;
 
+            // 0. ESC Pause Toggle (works cleanly during active gameplay!)
+            if (!_titleVisible && !_resultVisible && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+            {
+                SetPaused(!_isPaused);
+            }
+            if (_pauseCornerBtnObj != null)
+            {
+                _pauseCornerBtnObj.SetActive(!_titleVisible && !_resultVisible && !_isPaused);
+            }
+            if (_isPaused) return;
+
             // 1. Title Screen Animation & Keyboard Quick-Start
             if (_titleVisible)
             {
@@ -703,6 +822,15 @@ namespace MagicalGirl2D
             // 8B. Pixel 2.5D 3-Lane Depth Radar Live Binding!
             UpdateDepthLaneRadarUi(t, dt);
 
+            // 8C. Cyber-Dot Side-Scroll Minimap & Prologue Dialogue Live Binding!
+            UpdateCyberMinimapUi(t, dt);
+            if (_dialogueGroup != null && _dialogueVisible)
+            {
+                _dialogueGroup.alpha = Mathf.MoveTowards(_dialogueGroup.alpha, 1f, dt * 5f);
+                if (_dialoguePortraitImg != null && _player != null)
+                    _dialoguePortraitImg.texture = _player.ActivePortraitTexture;
+            }
+
             // 9. Gothic Boss Health Bar Update
             if (_bossActive)
             {
@@ -838,6 +966,9 @@ namespace MagicalGirl2D
             BuildNavCue(gpGo.GetComponent<RectTransform>());
             BuildGothicBossBar(gpGo.GetComponent<RectTransform>());
             BuildDepthLaneRadar(gpGo.GetComponent<RectTransform>());
+            BuildCyberMinimap(gpGo.GetComponent<RectTransform>());
+            BuildPrologueDialogueBar(gpGo.GetComponent<RectTransform>());
+            BuildPauseCornerButton(gpGo.GetComponent<RectTransform>());
             BuildToast(gpGo.GetComponent<RectTransform>());
 
             // 2. Cut-In Ribbon & Full-Width Anime Ultimate Splash & Center Victory/Defeat Banner
@@ -853,8 +984,9 @@ namespace MagicalGirl2D
             _whiteFlashImg.raycastTarget = false;
             flashGo.SetActive(false);
 
-            // 4. Painted Celestial Grimoire Result Modal
+            // 4. Painted Celestial Grimoire Result Modal & ESC Pause Modal
             BuildGrimoireResultModal(root);
+            BuildCyberPauseModal(root);
 
             // 5. Full-Bleed Painted Title Screen
             BuildPaintedTitleScreen(root);
@@ -1065,7 +1197,7 @@ namespace MagicalGirl2D
             var rt = go.GetComponent<RectTransform>();
             rt.anchorMin = rt.anchorMax = new Vector2(1f, 1f);
             rt.pivot = new Vector2(1f, 1f);
-            rt.anchoredPosition = new Vector2(-34f, -24f);
+            rt.anchoredPosition = new Vector2(-34f, -66f);
             rt.sizeDelta = new Vector2(260f, 126f);
             _rankGroup = go.AddComponent<CanvasGroup>();
 
@@ -1379,6 +1511,351 @@ namespace MagicalGirl2D
                     _depthLaneTag[lane].color = tagCol;
                 }
             }
+        }
+
+        // ----------------------------------------------------------------------
+        // CYBER-DOT SIDE-SCROLL MINIMAP (Bottom-Right, Full Stage 1 Overview!)
+        // ----------------------------------------------------------------------
+        private void BuildCyberMinimap(RectTransform parent)
+        {
+            var go = CreateUiObject("CyberDotMinimap", parent);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = rt.anchorMax = new Vector2(1f, 0f);
+            rt.pivot = new Vector2(1f, 0f);
+            rt.anchoredPosition = new Vector2(-26f, 24f);
+            rt.sizeDelta = new Vector2(382f, 84f);
+            _minimapGroup = go.AddComponent<CanvasGroup>();
+
+            var outer = go.AddComponent<Image>();
+            outer.sprite = _whiteSpr;
+            outer.color = new Color(0.05f, 0.03f, 0.12f, 0.94f);
+            outer.raycastTarget = false;
+
+            var border = CreateUiObject("CyberBorder", rt);
+            var bRt = border.GetComponent<RectTransform>();
+            bRt.anchorMin = Vector2.zero; bRt.anchorMax = Vector2.one;
+            bRt.offsetMin = new Vector2(3f, 3f); bRt.offsetMax = new Vector2(-3f, -3f);
+            var bImg = border.AddComponent<Image>();
+            bImg.sprite = _whiteSpr;
+            bImg.color = new Color(0.08f, 0.94f, 1.0f, 0.78f);
+            bImg.raycastTarget = false;
+
+            var inner = CreateUiObject("InnerBg", rt);
+            var iRt = inner.GetComponent<RectTransform>();
+            iRt.anchorMin = Vector2.zero; iRt.anchorMax = Vector2.one;
+            iRt.offsetMin = new Vector2(6f, 6f); iRt.offsetMax = new Vector2(-6f, -6f);
+            var iImg = inner.AddComponent<Image>();
+            iImg.sprite = _whiteSpr;
+            iImg.color = new Color(0.06f, 0.04f, 0.15f, 0.96f);
+            iImg.raycastTarget = false;
+
+            _minimapHeaderTxt = CreateOutlinedText(rt, "MapHeader", "◆ MAP · CH.1", 14, TextAnchor.MiddleLeft, new Color(0.45f, 0.98f, 1f));
+            _minimapHeaderTxt.fontStyle = FontStyle.Bold;
+            _minimapHeaderTxt.rectTransform.anchorMin = new Vector2(0.04f, 0.62f);
+            _minimapHeaderTxt.rectTransform.anchorMax = new Vector2(0.68f, 0.92f);
+            _minimapHeaderTxt.rectTransform.offsetMin = _minimapHeaderTxt.rectTransform.offsetMax = Vector2.zero;
+
+            _minimapPctTxt = CreateOutlinedText(rt, "MapPct", "0%", 14, TextAnchor.MiddleRight, new Color(1f, 0.88f, 0.36f));
+            _minimapPctTxt.fontStyle = FontStyle.Bold;
+            _minimapPctTxt.rectTransform.anchorMin = new Vector2(0.68f, 0.62f);
+            _minimapPctTxt.rectTransform.anchorMax = new Vector2(0.96f, 0.92f);
+            _minimapPctTxt.rectTransform.offsetMin = _minimapPctTxt.rectTransform.offsetMax = Vector2.zero;
+
+            // Track spanning world X = -24 .. +144 (width 168m)
+            var track = CreateUiObject("MapTrack", rt);
+            _minimapTrackRt = track.GetComponent<RectTransform>();
+            _minimapTrackRt.anchorMin = new Vector2(0.04f, 0.16f);
+            _minimapTrackRt.anchorMax = new Vector2(0.96f, 0.56f);
+            _minimapTrackRt.offsetMin = _minimapTrackRt.offsetMax = Vector2.zero;
+
+            // Color-coded Zone Segments along the track:
+            //   Zone 1 City (-24..31.5 -> 0.00..0.33), Chasm 2A (31.5..58 -> 0.33..0.49),
+            //   2.5D Skybridge (58..72 -> 0.49..0.57), Chasm 2C (72..104 -> 0.57..0.76), Boss Helipad (104..144 -> 0.76..1.00)
+            CreateMapZoneBar(_minimapTrackRt, "ZoneCity",   0.00f, 0.33f, new Color(0.14f, 0.36f, 0.56f, 0.90f));
+            CreateMapZoneBar(_minimapTrackRt, "ZoneChasm1", 0.33f, 0.49f, new Color(0.24f, 0.10f, 0.32f, 0.85f));
+            CreateMapZoneBar(_minimapTrackRt, "ZoneBridge", 0.49f, 0.57f, new Color(0.68f, 0.18f, 0.56f, 0.92f));
+            CreateMapZoneBar(_minimapTrackRt, "ZoneChasm2", 0.57f, 0.76f, new Color(0.24f, 0.10f, 0.32f, 0.85f));
+            CreateMapZoneBar(_minimapTrackRt, "ZoneBoss",   0.76f, 1.00f, new Color(0.56f, 0.14f, 0.28f, 0.92f));
+
+            for (int i = 0; i < _minimapEnemyBlips.Length; i++)
+                _minimapEnemyBlips[i] = CreateMapBlip(_minimapTrackRt, $"EnemyBlip_{i}", new Vector2(6f, 6f), new Color(1f, 0.28f, 0.54f));
+            for (int i = 0; i < _minimapPotionBlips.Length; i++)
+                _minimapPotionBlips[i] = CreateMapBlip(_minimapTrackRt, $"PotionBlip_{i}", new Vector2(7f, 7f), new Color(0.32f, 1f, 0.72f));
+
+            _minimapRiftBlip = CreateMapBlip(_minimapTrackRt, "RiftBlip", new Vector2(10f, 10f), new Color(1f, 0.90f, 0.28f));
+            _minimapBossBlip = CreateMapBlip(_minimapTrackRt, "BossBlip", new Vector2(11f, 11f), new Color(1f, 0.20f, 0.40f));
+            _minimapPlayerBlip = CreateMapBlip(_minimapTrackRt, "PlayerBlip", new Vector2(10f, 14f), new Color(0.45f, 0.98f, 1f));
+        }
+
+        private void CreateMapZoneBar(RectTransform parent, string name, float xMin, float xMax, Color col)
+        {
+            var go = CreateUiObject(name, parent);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(xMin, 0.18f);
+            rt.anchorMax = new Vector2(xMax, 0.82f);
+            rt.offsetMin = new Vector2(1f, 0f);
+            rt.offsetMax = new Vector2(-1f, 0f);
+            var img = go.AddComponent<Image>();
+            img.sprite = _whiteSpr;
+            img.color = col;
+            img.raycastTarget = false;
+        }
+
+        private RectTransform CreateMapBlip(RectTransform parent, string name, Vector2 size, Color col)
+        {
+            var go = CreateUiObject(name, parent);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = rt.anchorMax = new Vector2(0f, 0.5f);
+            rt.sizeDelta = size;
+            var img = go.AddComponent<Image>();
+            img.sprite = _whiteSpr;
+            img.color = col;
+            img.raycastTarget = false;
+            go.SetActive(false);
+            return rt;
+        }
+
+        private static float WorldXToMap01(float worldX)
+        {
+            return Mathf.Clamp01((worldX - (-24f)) / 168f);
+        }
+
+        private void UpdateCyberMinimapUi(float t, float dt)
+        {
+            if (_minimapGroup == null || _minimapTrackRt == null || _player == null) return;
+            bool show = !_titleVisible && !_resultVisible;
+            if (_minimapGroup.gameObject.activeSelf != show) _minimapGroup.gameObject.SetActive(show);
+            if (!show) return;
+
+            float trackW = _minimapTrackRt.rect.width;
+            if (trackW < 10f) trackW = 350f;
+
+            float p01 = WorldXToMap01(_player.transform.position.x);
+            if (_minimapHeaderTxt != null) _minimapHeaderTxt.text = $"◆ MAP · {_minimapChapterLabel}";
+            if (_minimapPctTxt != null) _minimapPctTxt.text = $"{Mathf.RoundToInt(p01 * 100f)}%";
+
+            if (_minimapPlayerBlip != null)
+            {
+                _minimapPlayerBlip.gameObject.SetActive(true);
+                float pulse = 1.0f + 0.16f * Mathf.Sin(t * 9f);
+                _minimapPlayerBlip.anchoredPosition = new Vector2(p01 * trackW, 0f);
+                _minimapPlayerBlip.localScale = Vector3.one * pulse;
+            }
+
+            if (_minimapRiftBlip != null)
+            {
+                _minimapRiftBlip.gameObject.SetActive(_minimapRiftVisible);
+                if (_minimapRiftVisible)
+                {
+                    _minimapRiftBlip.anchoredPosition = new Vector2(WorldXToMap01(_minimapRiftWorldX) * trackW, 0f);
+                    _minimapRiftBlip.localScale = Vector3.one * (1.0f + 0.25f * Mathf.Sin(t * 11f));
+                }
+            }
+
+            var boss = Stage1Director.Instance != null ? Stage1Director.Instance.BossRef : null;
+            if (_minimapBossBlip != null)
+            {
+                bool bossLive = boss != null && boss.IsActive;
+                _minimapBossBlip.gameObject.SetActive(bossLive);
+                if (bossLive)
+                {
+                    _minimapBossBlip.anchoredPosition = new Vector2(WorldXToMap01(boss.transform.position.x) * trackW, 2f);
+                    _minimapBossBlip.localScale = Vector3.one * (1.0f + 0.18f * Mathf.Sin(t * 8f));
+                }
+            }
+
+            // Update active Enemy blips
+            var dummies = FindObjectsByType<WireDummyTarget>(FindObjectsSortMode.None);
+            int eIdx = 0;
+            for (int i = 0; i < dummies.Length && eIdx < _minimapEnemyBlips.Length; i++)
+            {
+                var d = dummies[i];
+                if (d == null || !d.IsAlive || !d.gameObject.activeInHierarchy || d.GetComponent<NightmareBoss>() != null) continue;
+                var blip = _minimapEnemyBlips[eIdx++];
+                blip.gameObject.SetActive(true);
+                blip.anchoredPosition = new Vector2(WorldXToMap01(d.transform.position.x) * trackW, d.transform.position.z > 2.0f ? 6f : -2f);
+            }
+            for (int i = eIdx; i < _minimapEnemyBlips.Length; i++)
+                if (_minimapEnemyBlips[i] != null) _minimapEnemyBlips[i].gameObject.SetActive(false);
+
+            // Update uncollected Healing Potion blips
+            var potions = FindObjectsByType<HealingPotionPickup>(FindObjectsSortMode.None);
+            int pIdx = 0;
+            for (int i = 0; i < potions.Length && pIdx < _minimapPotionBlips.Length; i++)
+            {
+                var pt = potions[i];
+                var sr = pt != null ? pt.GetComponent<SpriteRenderer>() : null;
+                if (pt == null || sr == null || !sr.enabled) continue;
+                var blip = _minimapPotionBlips[pIdx++];
+                blip.gameObject.SetActive(true);
+                blip.anchoredPosition = new Vector2(WorldXToMap01(pt.transform.position.x) * trackW, 5f);
+            }
+            for (int i = pIdx; i < _minimapPotionBlips.Length; i++)
+                if (_minimapPotionBlips[i] != null) _minimapPotionBlips[i].gameObject.SetActive(false);
+        }
+
+        // ----------------------------------------------------------------------
+        // PROLOGUE / CHAPTER PIXEL STORY DIALOGUE BAR (Bottom-Center)
+        // ----------------------------------------------------------------------
+        private void BuildPrologueDialogueBar(RectTransform parent)
+        {
+            var go = CreateUiObject("PrologueDialogueBar", parent);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f);
+            rt.pivot = new Vector2(0.5f, 0f);
+            rt.anchoredPosition = new Vector2(0f, 30f);
+            rt.sizeDelta = new Vector2(820f, 118f);
+            _dialogueGroup = go.AddComponent<CanvasGroup>();
+            _dialogueGroup.blocksRaycasts = false;
+            _dialogueGroup.alpha = 0f;
+
+            var outer = go.AddComponent<Image>();
+            outer.sprite = _whiteSpr;
+            outer.color = new Color(0.05f, 0.03f, 0.12f, 0.94f);
+            outer.raycastTarget = false;
+
+            var rim = CreateUiObject("Rim", rt);
+            var rRt = rim.GetComponent<RectTransform>();
+            rRt.anchorMin = Vector2.zero; rRt.anchorMax = Vector2.one;
+            rRt.offsetMin = new Vector2(3f, 3f); rRt.offsetMax = new Vector2(-3f, -3f);
+            var rImg = rim.AddComponent<Image>();
+            rImg.sprite = _whiteSpr;
+            rImg.color = new Color(1.0f, 0.28f, 0.74f, 0.85f);
+            rImg.raycastTarget = false;
+
+            var inner = CreateUiObject("Inner", rt);
+            var inRt = inner.GetComponent<RectTransform>();
+            inRt.anchorMin = Vector2.zero; inRt.anchorMax = Vector2.one;
+            inRt.offsetMin = new Vector2(6f, 6f); inRt.offsetMax = new Vector2(-6f, -6f);
+            var inImg = inner.AddComponent<Image>();
+            inImg.sprite = _whiteSpr;
+            inImg.color = new Color(0.07f, 0.05f, 0.17f, 0.96f);
+            inImg.raycastTarget = false;
+
+            var portGo = CreateUiObject("DialoguePortrait", rt);
+            var pRt = portGo.GetComponent<RectTransform>();
+            pRt.anchorMin = pRt.anchorMax = new Vector2(0f, 0.5f);
+            pRt.pivot = new Vector2(0f, 0.5f);
+            pRt.anchoredPosition = new Vector2(18f, 0f);
+            pRt.sizeDelta = new Vector2(88f, 88f);
+            _dialoguePortraitImg = portGo.AddComponent<RawImage>();
+            _dialoguePortraitImg.raycastTarget = false;
+
+            _dialogueSpeakerTxt = CreateOutlinedText(rt, "Speaker", "◆ 평범한 방과 후", 18, TextAnchor.MiddleLeft, new Color(0.45f, 0.98f, 1f));
+            _dialogueSpeakerTxt.fontStyle = FontStyle.Bold;
+            _dialogueSpeakerTxt.rectTransform.anchorMin = new Vector2(0.15f, 0.62f);
+            _dialogueSpeakerTxt.rectTransform.anchorMax = new Vector2(0.96f, 0.92f);
+            _dialogueSpeakerTxt.rectTransform.offsetMin = _dialogueSpeakerTxt.rectTransform.offsetMax = Vector2.zero;
+
+            _dialogueBodyTxt = CreateOutlinedText(rt, "Body", "", 19, TextAnchor.UpperLeft, new Color(0.96f, 0.97f, 1f));
+            _dialogueBodyTxt.lineSpacing = 1.25f;
+            _dialogueBodyTxt.rectTransform.anchorMin = new Vector2(0.15f, 0.12f);
+            _dialogueBodyTxt.rectTransform.anchorMax = new Vector2(0.96f, 0.62f);
+            _dialogueBodyTxt.rectTransform.offsetMin = _dialogueBodyTxt.rectTransform.offsetMax = Vector2.zero;
+
+            go.SetActive(false);
+        }
+
+        // ----------------------------------------------------------------------
+        // ESC PAUSE MENU MODAL & TOP-RIGHT QUICK PAUSE BUTTON
+        // ----------------------------------------------------------------------
+        private void BuildPauseCornerButton(RectTransform parent)
+        {
+            var go = CreateUiObject("QuickPauseBtn", parent);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = rt.anchorMax = new Vector2(1f, 1f);
+            rt.pivot = new Vector2(1f, 1f);
+            rt.anchoredPosition = new Vector2(-24f, -16f);
+            rt.sizeDelta = new Vector2(128f, 38f);
+            _pauseCornerBtnObj = go;
+
+            var bg = go.AddComponent<Image>();
+            bg.sprite = _whiteSpr;
+            bg.color = new Color(0.08f, 0.06f, 0.22f, 0.90f);
+
+            var rim = CreateUiObject("PauseRim", rt);
+            var rRt = rim.GetComponent<RectTransform>();
+            rRt.anchorMin = new Vector2(0f, 0f); rRt.anchorMax = new Vector2(1f, 0f);
+            rRt.sizeDelta = new Vector2(0f, 3f);
+            var rImg = rim.AddComponent<Image>();
+            rImg.sprite = _whiteSpr;
+            rImg.color = new Color(0.12f, 0.96f, 1f, 0.90f);
+            rImg.raycastTarget = false;
+
+            var btn = go.AddComponent<Button>();
+            btn.targetGraphic = bg;
+            btn.onClick.AddListener(() => SetPaused(true));
+
+            var txt = CreateOutlinedText(rt, "PauseLbl", "‖  [ESC]", 16, TextAnchor.MiddleCenter, new Color(0.86f, 0.96f, 1f));
+            txt.fontStyle = FontStyle.Bold;
+            StretchFull(txt.gameObject);
+            go.SetActive(false);
+        }
+
+        private void BuildCyberPauseModal(RectTransform parent)
+        {
+            var go = CreateUiObject("CyberPauseModal", parent);
+            StretchFull(go);
+            _pauseGroup = go.AddComponent<CanvasGroup>();
+            _pauseGroup.alpha = 0f;
+            _pauseGroup.blocksRaycasts = false;
+            _pauseGroup.interactable = false;
+
+            var dim = go.AddComponent<Image>();
+            dim.sprite = _whiteSpr;
+            dim.color = new Color(0.03f, 0.02f, 0.09f, 0.78f);
+
+            var card = CreateUiObject("PauseCard", go.GetComponent<RectTransform>());
+            var cRt = card.GetComponent<RectTransform>();
+            cRt.anchorMin = cRt.anchorMax = new Vector2(0.5f, 0.5f);
+            cRt.sizeDelta = new Vector2(540f, 760f);
+
+            var cardImg = card.AddComponent<Image>();
+            cardImg.sprite = _modalFrameSpr;
+            cardImg.raycastTarget = false;
+
+            var title = CreateOutlinedText(cRt, "PauseTitle", "‖  PAUSED  ·  일시정지", 26, TextAnchor.MiddleCenter, new Color(0.45f, 0.98f, 1f));
+            title.fontStyle = FontStyle.Bold;
+            title.rectTransform.anchorMin = new Vector2(0.12f, 0.76f);
+            title.rectTransform.anchorMax = new Vector2(0.88f, 0.85f);
+            title.rectTransform.offsetMin = title.rectTransform.offsetMax = Vector2.zero;
+
+            CreateOrnateRibbonButton(cRt, "ResumeBtn", "▶  계속하기  [ESC]", new Vector2(0.5f, 0.65f), new Vector2(360f, 76f), 22,
+                new Color(1f, 0.96f, 0.76f), () => SetPaused(false));
+
+            var bgmBtn = CreateOrnateRibbonButton(cRt, "BgmBtn", "♪  BGM : ON (끄기)", new Vector2(0.5f, 0.53f), new Vector2(360f, 72f), 20,
+                new Color(0.55f, 0.98f, 1f), () =>
+                {
+                    if (MagicalGirl2DBgm.Instance != null) MagicalGirl2DBgm.Instance.ToggleMute();
+                    RefreshPauseBgmLabel();
+                });
+            _pauseBgmBtnTxt = bgmBtn.GetComponentInChildren<Text>();
+
+            CreateOrnateRibbonButton(cRt, "PauseRetryBtn", "↺  처음부터 다시 도전", new Vector2(0.5f, 0.41f), new Vector2(360f, 72f), 20,
+                new Color(1f, 0.72f, 0.94f), () =>
+                {
+                    SetPaused(false);
+                    _onPauseRetryClicked?.Invoke();
+                });
+
+            CreateOrnateRibbonButton(cRt, "PauseTitleBtn", "◀  타이틀 화면으로", new Vector2(0.5f, 0.29f), new Vector2(360f, 72f), 20,
+                new Color(0.86f, 0.92f, 1f), () =>
+                {
+                    SetPaused(false);
+                    _onPauseTitleClicked?.Invoke();
+                });
+
+            string miniKeys =
+                "<color=#7CEBFF>A/D</color> 이동 · <color=#FFE94D>SPACE×2</color> 더블점프 · <color=#FF8AD6>W/S</color> 3레인\n" +
+                "<color=#FFD966>Q</color> 와이어 · <color=#FF8AD6>J</color> 베기/패링 · <color=#FF8AD6>U</color> 포획/투척 · <color=#FFE94D>R</color> 필살기";
+            var kTxt = CreateOutlinedText(cRt, "MiniControls", miniKeys, 15, TextAnchor.MiddleCenter, new Color(0.86f, 0.92f, 1f));
+            kTxt.supportRichText = true;
+            kTxt.lineSpacing = 1.35f;
+            kTxt.rectTransform.anchorMin = new Vector2(0.10f, 0.12f);
+            kTxt.rectTransform.anchorMax = new Vector2(0.90f, 0.23f);
+            kTxt.rectTransform.offsetMin = kTxt.rectTransform.offsetMax = Vector2.zero;
+
+            go.SetActive(false);
         }
 
         private void BuildToast(RectTransform parent)
@@ -1828,13 +2305,13 @@ namespace MagicalGirl2D
             title.rectTransform.offsetMin = title.rectTransform.offsetMax = Vector2.zero;
 
             string body =
-                "<b><color=#7CEBFF>A / D · SPACE</color></b>\n이동 · 점프 · 스윙 관성 도약\n\n" +
+                "<b><color=#7CEBFF>A / D · SPACE (×2)</color></b>\n이동 · 점프 · <color=#FFE94D>더블점프</color> · 스윙 도약\n\n" +
                 "<b><color=#FF8AD6>W / S  (+ C 대시)</color></b>\n2.5D 3레인 앞·뒤 회피 & 등 뒤 우회!\n\n" +
                 "<b><color=#FFD966>마우스 조준 + Q</color></b>\n마법 실 발사 (홀드=스윙 / 탭=짚)\n\n" +
                 "<b><color=#FF8AD6>J / 좌클릭</color></b>  ·  3타 공중 베기 · 패링\n" +
                 "<b><color=#FF8AD6>U / 우클릭</color></b>  ·  경량 포획→투척 · 중량 리코셰\n" +
                 "<b><color=#7CEBFF>C / SHIFT</color></b>  ·  에어/레인 대시 & 저스트 회피\n" +
-                "<b><color=#FFD966>R</color></b> 필살기  ·  <b><color=#FFD966>T</color></b> 변신  ·  <b><color=#FFD966>M</color></b> BGM";
+                "<b><color=#FFD966>R</color></b> 필살기 · <b><color=#FFD966>T</color></b> 변신 · <b><color=#FFD966>ESC</color></b> 일시정지";
 
             var guide = CreateOutlinedText(rt, "GuideBody", body, 20, TextAnchor.UpperCenter, new Color(0.93f, 0.96f, 1f));
             guide.supportRichText = true;

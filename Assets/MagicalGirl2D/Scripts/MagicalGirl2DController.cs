@@ -57,6 +57,9 @@ namespace MagicalGirl2D
         [SerializeField] private float walkSpeed = 3.2f;
         [SerializeField] private float runSpeed = 5.4f;
         [SerializeField] private float jumpVelocity = 7.4f;
+        [SerializeField] private int maxAirJumps = 1;
+        [SerializeField] private float doubleJumpVelocity = 7.1f;
+        [SerializeField] private bool refreshAirJumpOnAnchor = true;
         [SerializeField] private float groundGravity = 2.15f;
         [SerializeField] private float airAcceleration = 22f;
         [SerializeField] private float airMaxControlSpeed = 5.6f;
@@ -234,6 +237,8 @@ namespace MagicalGirl2D
         // --- Hitstop, Dash & Arcade Telemetry ---
         private float _hitstopRemaining;
         private int _airDashesRemaining;
+        private int _airJumpsRemaining;
+        private bool _hasDoubleJumped;
         private float _dashCooldownTimer;
         private float _airTime;
         private float _currentNoFloorAirTime;
@@ -264,6 +269,24 @@ namespace MagicalGirl2D
 
         public event System.Action<Vector3, float, int> OnUltimateStrikeWorld; // (origin, radius, damage) for Boss hook!
         public event System.Action OnPlayerDefeated; // Hooked by Stage1Director for Game Over / Retry modal!
+        public event System.Action<bool> OnTransformedChanged; // Hooked by Stage1Director for Prologue -> Chapter 1!
+        public bool HasDoubleJumped => _hasDoubleJumped;
+        public int AirJumpsRemaining => _airJumpsRemaining;
+
+        public void SetTransformedImmediate(bool transformed)
+        {
+            _isTransformed = transformed;
+            ApplyActiveController(resetToIdle: true);
+            UpdateFacingSprite();
+        }
+
+        public void TriggerStoryTransform()
+        {
+            if (!_isTransformed && !_isTransformingAnim && !_isUltimateActive && IsAlive)
+            {
+                StartCoroutine(DoTransformRoutine());
+            }
+        }
 
         public void HealPlayer(int amount)
         {
@@ -366,6 +389,7 @@ namespace MagicalGirl2D
 
             _isTransformed = startTransformed;
             _airDashesRemaining = maxAirDashes;
+            _airJumpsRemaining = maxAirJumps;
             _spawnPos = transform.position;
             _currentHp = Mathf.Max(1, maxPlayerHp);
             _vignettePixelTex = new Texture2D(1, 1, TextureFormat.RGBA32, false);
@@ -499,6 +523,8 @@ namespace MagicalGirl2D
 
         private void Update()
         {
+            if (MagicalGirl2DHud.Instance != null && MagicalGirl2DHud.Instance.IsPaused) return;
+
             // Decay unscaled screen edge flashes & invincibility blink
             if (_damageVignetteAlpha > 0f) _damageVignetteAlpha = Mathf.Max(0f, _damageVignetteAlpha - Time.unscaledDeltaTime * 2.2f);
             if (_dodgeVignetteAlpha > 0f) _dodgeVignetteAlpha = Mathf.Max(0f, _dodgeVignetteAlpha - Time.unscaledDeltaTime * 2.0f);
@@ -599,6 +625,7 @@ namespace MagicalGirl2D
                 _currentNoFloorAirTime = 0f;
                 _lastAirVy = 0f;
                 _airDashesRemaining = maxAirDashes;
+                _airJumpsRemaining = maxAirJumps;
                 _airComboUsedInChain = 0;
                 _airComboStep = 0;
             }
@@ -836,13 +863,32 @@ namespace MagicalGirl2D
                 return;
             }
 
-            // Jump (Ground only — No free flight or hover!)
-            if (kb.spaceKey.wasPressedThisFrame && _isGrounded)
+            // Ground Jump + Crisp Mid-Air Double Jump (with glowing neon star stepping-circle!)
+            if (kb.spaceKey.wasPressedThisFrame)
             {
-                _rb.linearVelocity = new Vector2(_rb.linearVelocity.x, jumpVelocity);
-                _anim.SetTrigger(HashJump);
-                if (_audio != null) _audio.PlayJump();
-                if (_vfx != null) _vfx.SpawnDustPuff(transform.position, 4, 2.2f);
+                if (_isGrounded)
+                {
+                    _rb.linearVelocity = new Vector2(_rb.linearVelocity.x, jumpVelocity);
+                    _anim.SetTrigger(HashJump);
+                    if (_audio != null) _audio.PlayJump();
+                    if (_vfx != null) _vfx.SpawnDustPuff(transform.position, 4, 2.2f);
+                }
+                else if (_airJumpsRemaining > 0)
+                {
+                    _airJumpsRemaining--;
+                    _hasDoubleJumped = true;
+                    float nextVx = Mathf.Abs(moveX) > 0.1f ? Mathf.Lerp(_rb.linearVelocity.x, moveX * airMaxControlSpeed, 0.55f) : _rb.linearVelocity.x;
+                    _rb.linearVelocity = new Vector2(nextVx, Mathf.Max(_rb.linearVelocity.y * 0.25f, doubleJumpVelocity));
+                    _anim.SetTrigger(HashJump);
+                    if (_audio != null) _audio.PlayJump();
+                    if (_vfx != null)
+                    {
+                        Color stepCol = _isTransformed ? new Color(0.16f, 0.96f, 1.0f, 1f) : new Color(1.0f, 0.56f, 0.92f, 1f);
+                        _vfx.SpawnShockwaveRing(transform.position + Vector3.up * 0.08f, stepCol, 1.85f, 0.22f);
+                        _vfx.SpawnMagicCircle(transform.position + Vector3.up * 0.06f, new Color(1.0f, 0.34f, 0.84f, 0.95f), 1.45f, 0.26f, 240f);
+                    }
+                    if (_afterimage != null) _afterimage.TriggerBurst(0.18f, isCombat: false);
+                }
             }
 
             // Update facing (unless combat hand just locked facing onto a target)
@@ -1481,6 +1527,7 @@ namespace MagicalGirl2D
             // Refresh air combo & air dash on every building wire reconnect!
             _airComboUsedInChain = 0;
             if (refreshAirDashOnAnchor) _airDashesRemaining = maxAirDashes;
+            if (refreshAirJumpOnAnchor) _airJumpsRemaining = maxAirJumps;
 
             float dx = anchor.AnchorWorldPos.x - transform.position.x;
             if (Mathf.Abs(dx) > 0.12f)
@@ -2060,6 +2107,8 @@ namespace MagicalGirl2D
 
             // Refresh all aerial mobility & reward style combo!
             _airDashesRemaining = maxAirDashes;
+            _airJumpsRemaining = maxAirJumps;
+            _hasDoubleJumped = false;
             _airComboUsedInChain = 0;
             AddSilkGauge(9.0f);
             for (int i = 0; i < 3; i++) RegisterComboHit(grantSilk: false);
@@ -2221,6 +2270,8 @@ namespace MagicalGirl2D
             _currentHp = Mathf.Max(1, maxPlayerHp);
             _invincibilityTimer = invincibilityDuration;
             _airDashesRemaining = maxAirDashes;
+            _airJumpsRemaining = maxAirJumps;
+            _hasDoubleJumped = false;
             _airComboUsedInChain = 0;
             _totalChainHits = 0;
             _anim.Play("Idle", 0, 0f);
@@ -2328,6 +2379,8 @@ namespace MagicalGirl2D
             _rb.linearVelocity = new Vector2(0f, 3.8f);
             _invincibilityTimer = Mathf.Max(_invincibilityTimer, 1.35f);
             _airDashesRemaining = maxAirDashes;
+            _airJumpsRemaining = maxAirJumps;
+            _hasDoubleJumped = false;
             _airComboUsedInChain = 0;
             if (_sr != null) { _sr.enabled = true; _sr.color = Color.white; }
             _wasInAlleyDepth = false;
@@ -2370,6 +2423,8 @@ namespace MagicalGirl2D
             _bestNoFloorAirTime = 0f;
             _currentNoFloorAirTime = 0f;
             _airDashesRemaining = maxAirDashes;
+            _airJumpsRemaining = maxAirJumps;
+            _hasDoubleJumped = false;
             _airComboUsedInChain = 0;
             _invincibilityTimer = 0.8f;
             if (_sr != null) { _sr.enabled = true; _sr.color = Color.white; }
@@ -2504,6 +2559,7 @@ namespace MagicalGirl2D
             _rb.gravityScale = savedGrav;
             _isTransformingAnim = false;
             _isBusy = false;
+            OnTransformedChanged?.Invoke(_isTransformed);
         }
 
         // ======================================================================
@@ -2905,6 +2961,8 @@ namespace MagicalGirl2D
             OnUltimateStrikeWorld?.Invoke(heroCenter, 26.0f, 8);
 
             _airDashesRemaining = maxAirDashes;
+            _airJumpsRemaining = maxAirJumps;
+            _hasDoubleJumped = false;
             _airComboUsedInChain = 0;
             _rb.gravityScale = savedGrav;
             _rb.linearVelocity = new Vector2(savedVel.x * 0.4f, 3.2f);

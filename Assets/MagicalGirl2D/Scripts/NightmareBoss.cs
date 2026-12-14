@@ -495,7 +495,7 @@ namespace MagicalGirl2D
                 {
                     float frac = count > 1 ? (i / (float)(count - 1) - 0.5f) : 0f;
                     float rad = (baseAng + frac * span) * Mathf.Deg2Rad;
-                    EnemyAttackProjectile.Spawn(origin, new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)), _phase2Triggered ? 13.0f : 11.4f);
+                    EnemyAttackProjectile.Spawn(origin, new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)), _phase2Triggered ? 13.0f : 11.4f, maxRange: 22.0f);
                 }
                 if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayEnemyFire(true);
                 if (MagicalGirl2DVfx.Instance != null)
@@ -522,7 +522,7 @@ namespace MagicalGirl2D
                 Vector3 offset = new Vector3((i % 2 == 0 ? -1.4f : 1.4f), 0.7f - (i % 3) * 0.45f, 0f);
                 Vector3 origin = transform.position + offset;
                 Vector2 dir = ((Vector2)((_player.transform.position + Vector3.up * 0.58f) - origin)).normalized;
-                EnemyAttackProjectile.Spawn(origin, dir, _phase2Triggered ? 14.8f : 13.0f);
+                EnemyAttackProjectile.Spawn(origin, dir, _phase2Triggered ? 14.8f : 13.0f, maxRange: 23.0f);
                 if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayEnemyFire(false);
                 if (MagicalGirl2DVfx.Instance != null)
                     MagicalGirl2DVfx.Instance.SpawnShockwaveRing(origin, new Color(1f, 0.32f, 0.62f, 1f), 1.3f, 0.16f);
@@ -763,7 +763,7 @@ namespace MagicalGirl2D
                 for (int k = 0; k < 12; k++)
                 {
                     float rad = (offset + k * 30f) * Mathf.Deg2Rad;
-                    EnemyAttackProjectile.Spawn(transform.position, new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)), 9.6f + ring * 1.4f);
+                    EnemyAttackProjectile.Spawn(transform.position, new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)), 9.6f + ring * 1.4f, maxRange: 22.0f);
                 }
                 if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayEnemyFire(false);
                 yield return new WaitForSeconds(0.32f);

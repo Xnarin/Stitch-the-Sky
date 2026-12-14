@@ -17,6 +17,8 @@ namespace MagicalGirl2D
         private static Sprite _orbHaloSprite;
 
         private Vector2 _velocity;
+        private Vector3 _spawnOrigin;
+        private float _maxRange;
         private float _lifeRemaining;
         private float _hitRadius;
         private float _perfectDodgeRadius;
@@ -26,12 +28,12 @@ namespace MagicalGirl2D
         private Transform _haloTransform;
         private MagicalGirl2DController _player;
 
-        public static EnemyAttackProjectile Spawn(Vector3 origin, Vector2 direction, float speed = 6.8f, float lifetime = 4.2f, float hitRadius = 0.38f, float dodgeRadius = 1.25f)
+        public static EnemyAttackProjectile Spawn(Vector3 origin, Vector2 direction, float speed = 6.8f, float lifetime = 4.2f, float hitRadius = 0.38f, float dodgeRadius = 1.25f, float maxRange = 11.5f)
         {
             var go = new GameObject("EnemyMagicOrb");
             go.transform.position = new Vector3(origin.x, origin.y, 0f);
             var proj = go.AddComponent<EnemyAttackProjectile>();
-            proj.Init(direction, speed, lifetime, hitRadius, dodgeRadius);
+            proj.Init(origin, direction, speed, lifetime, hitRadius, dodgeRadius, maxRange);
             return proj;
         }
 
@@ -66,8 +68,10 @@ namespace MagicalGirl2D
             ActiveProjectiles.Clear();
         }
 
-        private void Init(Vector2 dir, float speed, float lifetime, float hitRadius, float dodgeRadius)
+        private void Init(Vector3 origin, Vector2 dir, float speed, float lifetime, float hitRadius, float dodgeRadius, float maxRange)
         {
+            _spawnOrigin = new Vector3(origin.x, origin.y, 0f);
+            _maxRange = Mathf.Max(2.0f, maxRange);
             _velocity = (dir.sqrMagnitude > 0.001f ? dir.normalized : Vector2.left) * speed;
             _lifeRemaining = lifetime;
             _hitRadius = hitRadius;
@@ -120,6 +124,15 @@ namespace MagicalGirl2D
             }
 
             transform.position += (Vector3)(_velocity * dt);
+            if (_maxRange > 0f && Vector2.Distance(_spawnOrigin, transform.position) >= _maxRange)
+            {
+                if (MagicalGirl2DVfx.Instance != null)
+                {
+                    MagicalGirl2DVfx.Instance.SpawnOrbTrailSpark(transform.position, new Color(1.0f, 0.36f, 0.78f, 0.85f));
+                }
+                Destroy(gameObject);
+                return;
+            }
             float pulse = 1.0f + 0.14f * Mathf.Sin(Time.time * 18f);
             transform.localScale = Vector3.one * pulse;
             float camYaw = Camera.main != null ? Camera.main.transform.eulerAngles.y : 0f;

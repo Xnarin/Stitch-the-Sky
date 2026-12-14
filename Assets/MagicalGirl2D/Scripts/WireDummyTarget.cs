@@ -42,9 +42,11 @@ namespace MagicalGirl2D
         [SerializeField] private float idleFps = 8.0f;
         [SerializeField] private float hurtAnimDuration = 0.24f;
 
-        [Header("Active Combat AI & Attack Patterns (Inspector Tunable — Patched Difficulty!)")]
+        [Header("Active Combat AI & Attack Patterns (Inspector Tunable — Range-Limited!)")]
         public bool enableCombatAI = true;
-        [SerializeField] private float aggroRange = 16.5f;
+        [SerializeField] private float aggroRange = 11.2f;
+        [SerializeField] private float heavyAttackRange = 6.8f;
+        [SerializeField] private float projectileMaxRange = 11.2f;
         [SerializeField] private float attackCooldown = 1.85f;
         [SerializeField] private float initialAttackDelay = 1.15f;
         [SerializeField] private float lightTelegraphDuration = 0.56f;
@@ -124,6 +126,7 @@ namespace MagicalGirl2D
                 if (maxHp < 10) maxHp = 10;
                 attackCooldown = Mathf.Min(attackCooldown, 2.40f);
                 heavyTelegraphDuration = Mathf.Min(heavyTelegraphDuration, 0.82f);
+                aggroRange = Mathf.Min(aggroRange, 10.5f);
             }
             else
             {
@@ -131,6 +134,8 @@ namespace MagicalGirl2D
                 attackCooldown = Mathf.Min(attackCooldown, 1.85f);
                 lightTelegraphDuration = Mathf.Min(lightTelegraphDuration, 0.56f);
                 lightProjectileSpeed = Mathf.Max(lightProjectileSpeed, 12.6f);
+                aggroRange = Mathf.Min(aggroRange, 11.2f);
+                projectileMaxRange = Mathf.Min(projectileMaxRange, 11.2f);
             }
             _currentHp = Mathf.Max(1, maxHp);
             _hpDrain01 = 1f;
@@ -881,9 +886,8 @@ namespace MagicalGirl2D
 
             if (!_isTelegraphing)
             {
-                if (distToPlayer > aggroRange) return;
-                // Heavy Core prefers charging when player is within reasonable aerial combat zone
-                if (IsHeavy && distToPlayer > heavyPulseRadius * 2.1f) return;
+                float effectiveRange = IsHeavy ? heavyAttackRange : aggroRange;
+                if (distToPlayer > effectiveRange) return;
 
                 _aiCooldownTimer -= Time.deltaTime;
                 if (_aiCooldownTimer <= 0f)
@@ -936,7 +940,7 @@ namespace MagicalGirl2D
                     {
                         float r = (baseAng + spreadDeg[s]) * Mathf.Deg2Rad;
                         Vector2 d = new Vector2(Mathf.Cos(r), Mathf.Sin(r));
-                        EnemyAttackProjectile.Spawn(myCenter, d, lightProjectileSpeed * (s == 1 ? 1.04f : 0.94f));
+                        EnemyAttackProjectile.Spawn(myCenter, d, lightProjectileSpeed * (s == 1 ? 1.04f : 0.94f), maxRange: projectileMaxRange);
                     }
                     if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayEnemyFire(false);
                     if (MagicalGirl2DVfx.Instance != null)
@@ -983,7 +987,7 @@ namespace MagicalGirl2D
                     {
                         float r = (startAng + k * 60f) * Mathf.Deg2Rad;
                         Vector2 orbDir = new Vector2(Mathf.Cos(r), Mathf.Sin(r));
-                        EnemyAttackProjectile.Spawn(myCenter + (Vector3)(orbDir * 0.45f), orbDir, 8.6f);
+                        EnemyAttackProjectile.Spawn(myCenter + (Vector3)(orbDir * 0.45f), orbDir, 8.6f, maxRange: 7.5f);
                     }
 
                     // Check Heavy Pulse Hit vs PERFECT DODGE!

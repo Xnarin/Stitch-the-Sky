@@ -20,6 +20,7 @@ namespace MagicalGirl2D
         public enum StagePhase
         {
             Title = -1,
+            Prologue = -2,
             Wave1 = 0,
             Wave2 = 1,
             SkylineGauntlet = 2,
@@ -31,6 +32,7 @@ namespace MagicalGirl2D
 
         [Header("Stage 1 Layout Coordinates")]
         public Vector3 stageStartPos = new Vector3(-19.0f, 3.05f, 0f);
+        public Vector3 prologueRiftPos = new Vector3(-5.5f, 1.55f, 0f);
         public float zone1BarrierX = 30.8f;
         public float bossTriggerX = 106.5f;
         public float bossEntranceBarrierX = 104.2f;
@@ -45,6 +47,9 @@ namespace MagicalGirl2D
 
         private GameObject _zone1BarrierObj;
         private GameObject _bossEntranceBarrierObj;
+        private GameObject _prologueRiftObj;
+        private bool _prologueRiftReached;
+        private bool _chapter4Announced;
 
         private readonly List<WireDummyTarget> _wave1Enemies = new List<WireDummyTarget>();
         private readonly List<WireDummyTarget> _wave2Enemies = new List<WireDummyTarget>();
@@ -65,7 +70,11 @@ namespace MagicalGirl2D
         private void OnDestroy()
         {
             if (Instance == this) Instance = null;
-            if (_player != null) _player.OnPlayerDefeated -= HandlePlayerDefeated;
+            if (_player != null)
+            {
+                _player.OnPlayerDefeated -= HandlePlayerDefeated;
+                _player.OnTransformedChanged -= HandlePlayerTransformedChanged;
+            }
             if (_boss != null) _boss.OnBossDefeated -= HandleBossDefeated;
         }
 
@@ -88,11 +97,19 @@ namespace MagicalGirl2D
             {
                 _player.OnPlayerDefeated -= HandlePlayerDefeated;
                 _player.OnPlayerDefeated += HandlePlayerDefeated;
+                _player.OnTransformedChanged -= HandlePlayerTransformedChanged;
+                _player.OnTransformedChanged += HandlePlayerTransformedChanged;
+            }
+            if (_hud != null)
+            {
+                _hud.ConfigurePauseCallbacks(RetryStage, EnterTitleScreenPhase);
             }
 
             _zone1BarrierObj = CreateStageBarrier("Stage1_Zone1GateBarrier", zone1BarrierX, 5.5f, new Color(1.0f, 0.36f, 0.82f));
             _bossEntranceBarrierObj = CreateStageBarrier("Stage1_BossArenaBarrier", bossEntranceBarrierX, 8.5f, new Color(1.0f, 0.20f, 0.36f));
             _bossEntranceBarrierObj.SetActive(false);
+            _prologueRiftObj = CreatePrologueAwakeningRift(prologueRiftPos);
+            _prologueRiftObj.SetActive(false);
 
             // Categorize scene enemies cleanly Left -> Right!
             var allDummies = FindObjectsByType<WireDummyTarget>(FindObjectsSortMode.None);
@@ -163,13 +180,22 @@ namespace MagicalGirl2D
 
         public void EnterTitleScreenPhase()
         {
+            StopAllCoroutines();
+            Time.timeScale = 1f;
             _phase = StagePhase.Title;
             if (_player != null)
             {
                 _player.ResetForStageRetry(stageStartPos);
+                _player.SetTransformedImmediate(true);
                 _player.IsInputLocked = true;
             }
-            if (_cam != null) _cam.SetBounds(-21.5f, 28.0f, 1.65f, 11.4f);
+            if (_boss != null) _boss.DeactivateAndReset();
+            if (_prologueRiftObj != null) _prologueRiftObj.SetActive(false);
+            if (_cam != null)
+            {
+                _cam.SetBounds(-21.5f, 28.0f, 1.65f, 11.4f);
+                _cam.ApplyAtmosphere(MagicalGirl2DCamera.TimeOfDay.MagicalNight);
+            }
             if (_bgm != null) _bgm.SetBossTrack(false);
 
             // Calmly hide active enemies while Title Screen frames the nocturnal Tokyo skyline
@@ -179,20 +205,102 @@ namespace MagicalGirl2D
 
             if (_hud != null)
             {
+                _hud.SetPaused(false);
                 _hud.HideResultScreen();
+                _hud.HideDialogueBanner();
                 _hud.SetVictoryBanner(false);
                 _hud.SetDefeatOverlay(0f, false);
                 _hud.SetNavigationArrow(0, "");
-                _hud.ShowTitleScreen(BeginStageFromWave1);
+                _hud.ShowTitleScreen(BeginProloguePhase);
+            }
+        }
+
+        /// <summary>
+        /// PROLOGUE ("평범한 방과 후"):
+        /// Starts as Normal Student (변신전) in Golden Sunset!
+        /// Learn Move [A/D] & Jump / Double Jump [SPACE x2] -> Reach Starlight Rift -> Press [T] for First Transformation!
+        /// </summary>
+        public void BeginProloguePhase()
+        {
+            _stageElapsedSec = 0f;
+            _phase = StagePhase.Prologue;
+            _prologueRiftReached = false;
+            _chapter4Announced = false;
+
+            if (SkylineAbyssHazard.Instance != null) SkylineAbyssHazard.Instance.ResetStats();
+            if (DepthLaneGimmickController.Instance != null) DepthLaneGimmickController.Instance.ResetGimmick();
+            if (_boss != null) _boss.DeactivateAndReset();
+            EnemyAttackProjectile.ClearAll();
+
+            if (_player != null)
+            {
+                _player.ResetForStageRetry(stageStartPos);
+                _player.SetTransformedImmediate(false); // Normal Student (변신전) for Prologue!
+                _player.IsInputLocked = false;
+            }
+            if (_cam != null)
+            {
+                _cam.SetBounds(-21.5f, 28.0f, 1.65f, 11.4f);
+                _cam.ApplyAtmosphere(MagicalGirl2DCamera.TimeOfDay.GoldenSunset);
+            }
+            if (_bgm != null) _bgm.SetBossTrack(false);
+            if (_zone1BarrierObj != null) _zone1BarrierObj.SetActive(true);
+            if (_bossEntranceBarrierObj != null) _bossEntranceBarrierObj.SetActive(false);
+            if (_prologueRiftObj != null) _prologueRiftObj.SetActive(true);
+
+            SetEnemyGroupState(_wave1Enemies, active: false, allowRespawn: false);
+            SetEnemyGroupState(_wave2Enemies, active: false, allowRespawn: false);
+            SetEnemyGroupState(_gauntletEnemies, active: false, allowRespawn: true);
+
+            if (_hud != null)
+            {
+                _hud.HideTitleScreen();
+                _hud.HideResultScreen();
+                _hud.SetVictoryBanner(false);
+                _hud.SetDefeatOverlay(0f, false);
+                _hud.SetMinimapContext("PROLOGUE", showRift: true, riftWorldX: prologueRiftPos.x);
+                _hud.SetNavigationArrow(+1, "빛나는 균열로 ▶▶", new Color(1f, 0.88f, 0.34f));
+                _hud.SetObjective("PROLOGUE · 평범한 방과 후", "[A/D] 이동 · [SPACE ×2] 더블점프로 오른쪽 빛나는 균열에 다가가세요!", new Color(1f, 0.82f, 0.44f));
+                _hud.ShowDialogueBanner(
+                    "◆ PROLOGUE · 평범한 방과 후",
+                    "\"노을 진 방과 후 골목... 어? 저 앞 하늘에 빛나는 균열이 열렸어!\"\n[A/D] 이동 · [SPACE ×2] 더블점프로 오른쪽 균열에 다가가 보자!"
+                );
+            }
+        }
+
+        private void HandlePlayerTransformedChanged(bool transformedNow)
+        {
+            if (_phase == StagePhase.Prologue && transformedNow)
+            {
+                if (_prologueRiftObj != null) _prologueRiftObj.SetActive(false);
+                if (_cam != null) _cam.ApplyAtmosphere(MagicalGirl2DCamera.TimeOfDay.MagicalNight);
+                if (_hud != null) _hud.HideDialogueBanner();
+                BeginStageFromWave1(fromPrologue: true);
             }
         }
 
         public void BeginStageFromWave1()
         {
-            _stageElapsedSec = 0f;
-            _phase = StagePhase.Wave1;
+            BeginStageFromWave1(fromPrologue: false);
+        }
 
-            if (_player != null) _player.IsInputLocked = false;
+        public void BeginStageFromWave1(bool fromPrologue)
+        {
+            if (!fromPrologue) _stageElapsedSec = 0f;
+            _phase = StagePhase.Wave1;
+            _chapter4Announced = false;
+
+            if (_prologueRiftObj != null) _prologueRiftObj.SetActive(false);
+            if (_player != null)
+            {
+                _player.IsInputLocked = false;
+                if (!_player.IsTransformed) _player.SetTransformedImmediate(true);
+            }
+            if (_cam != null)
+            {
+                _cam.SetBounds(-21.5f, 28.0f, 1.65f, 11.4f);
+                _cam.ApplyAtmosphere(MagicalGirl2DCamera.TimeOfDay.MagicalNight);
+            }
             if (SkylineAbyssHazard.Instance != null) SkylineAbyssHazard.Instance.ResetStats();
             if (DepthLaneGimmickController.Instance != null) DepthLaneGimmickController.Instance.ResetGimmick();
             if (_boss != null) _boss.DeactivateAndReset();
@@ -200,12 +308,15 @@ namespace MagicalGirl2D
             {
                 _hud.HideTitleScreen();
                 _hud.HideResultScreen();
+                _hud.HideDialogueBanner();
                 _hud.SetVictoryBanner(false);
                 _hud.SetDefeatOverlay(0f, false);
                 _hud.SetNavigationArrow(0, "");
+                _hud.SetMinimapContext("CH.1 · 첫 변신");
+                _hud.TriggerCutIn("CHAPTER 1 · 첫 번째 변신", "기본 공격 [J/좌클릭] & 와이어 이동 [Q]으로 악몽 인형 격파!", _player != null ? _player.ActivePortraitTexture : null, new Color(0.18f, 0.96f, 1f), 1.25f);
             }
             if (_bgm != null) _bgm.SetBossTrack(false);
-            if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayTransform(true);
+            if (!fromPrologue && MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayTransform(true);
 
             EnemyAttackProjectile.ClearAll();
             for (int i = 0; i < _potions.Count; i++)
@@ -213,7 +324,6 @@ namespace MagicalGirl2D
 
             if (_zone1BarrierObj != null) _zone1BarrierObj.SetActive(true);
             if (_bossEntranceBarrierObj != null) _bossEntranceBarrierObj.SetActive(false);
-            if (_cam != null) _cam.SetBounds(-21.5f, 28.0f, 1.65f, 11.4f);
 
             SetEnemyGroupState(_wave1Enemies, active: true, allowRespawn: false);
             SetEnemyGroupState(_wave2Enemies, active: false, allowRespawn: false);
@@ -264,8 +374,44 @@ namespace MagicalGirl2D
         {
             if (!_initialized || _phase == StagePhase.Title || _phase == StagePhase.VictorySequence
                 || _phase == StagePhase.StageClear || _phase == StagePhase.StageFailed) return;
+            if (_hud != null && _hud.IsPaused) return;
 
             _stageElapsedSec += Time.deltaTime;
+
+            if (_phase == StagePhase.Prologue)
+            {
+                if (_prologueRiftObj != null)
+                {
+                    _prologueRiftObj.transform.Rotate(0f, 90f * Time.deltaTime, 45f * Time.deltaTime);
+                    float bob = Mathf.Sin(Time.time * 3.2f) * 0.16f;
+                    _prologueRiftObj.transform.position = prologueRiftPos + Vector3.up * bob;
+                }
+                if (_player != null)
+                {
+                    float dist = Vector2.Distance(_player.transform.position + Vector3.up * 0.6f, prologueRiftPos);
+                    if (!_prologueRiftReached && (dist <= 2.4f || _player.transform.position.x >= prologueRiftPos.x - 1.5f))
+                    {
+                        _prologueRiftReached = true;
+                        if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayHealPotion();
+                        if (MagicalGirl2DVfx.Instance != null)
+                            MagicalGirl2DVfx.Instance.SpawnShockwaveRing(prologueRiftPos, new Color(1f, 0.38f, 0.88f, 1f), 3.6f, 0.36f);
+                        if (_hud != null)
+                        {
+                            _hud.SetNavigationArrow(0, "");
+                            _hud.SetObjective("PROLOGUE · 첫 번째 변신!", "[T] 키를 눌러 마법소녀로 각성하세요!", new Color(1f, 0.42f, 0.90f));
+                            _hud.ShowDialogueBanner(
+                                "◆ PROLOGUE · 별빛의 공명",
+                                "\"이 빛... 내 손끝에서 마법의 실이 깨어나고 있어!!\"\n지금 [T] 키를 눌러 첫 번째 변신을 시작하세요!"
+                            );
+                        }
+                    }
+                    else if (!_prologueRiftReached && _player.HasDoubleJumped && _hud != null)
+                    {
+                        _hud.SetObjective("PROLOGUE · 더블점프 성공!!", "잘했어요! 오른쪽 빛나는 균열까지 이동해 [T]로 변신하세요!", new Color(0.42f, 0.98f, 1f));
+                    }
+                }
+                return;
+            }
 
             if (_phase == StagePhase.Wave1)
             {
@@ -293,10 +439,19 @@ namespace MagicalGirl2D
                 {
                     var gimmick = DepthLaneGimmickController.Instance;
                     bool onLockedBridge = gimmick != null && !gimmick.IsUnlocked && gimmick.IsPlayerOnBridge();
+                    if (!_chapter4Announced && _player.transform.position.x >= 56.5f)
+                    {
+                        _chapter4Announced = true;
+                        if (_hud != null)
+                        {
+                            _hud.SetMinimapContext("CH.4 · 스카이브릿지");
+                            _hud.TriggerCutIn("CHAPTER 4 · 네온 스카이브릿지", "[W/S] 3레인 전투 & BACK 레인 봉인 코어 2개 파괴!", _player.ActivePortraitTexture, new Color(1f, 0.28f, 0.76f), 1.25f);
+                        }
+                    }
                     if (onLockedBridge && _hud != null)
                     {
                         _hud.SetObjective(
-                            $"2.5D SKYBRIDGE · 봉인 코어 {gimmick.RemainingCores}개 남음!",
+                            $"CHAPTER 4 · 봉인 코어 {gimmick.RemainingCores}개 남음!",
                             "[W/S] 3레인 빔 회피! 뒤쪽(BACK) 레인의 봉인 코어 2개 파괴 시 관문 개방!",
                             new Color(1f, 0.44f, 0.90f, 1f));
                         _hud.SetNavigationArrow(0, "");
@@ -360,6 +515,11 @@ namespace MagicalGirl2D
                 if (d != null && MagicalGirl2DVfx.Instance != null)
                     MagicalGirl2DVfx.Instance.SpawnShockwaveRing(d.AttachCenterWorld, new Color(1f, 0.36f, 0.84f, 1f), 2.1f, 0.28f);
             }
+            if (_hud != null)
+            {
+                _hud.SetMinimapContext("CH.2 · 밤의 골목");
+                _hud.TriggerCutIn("CHAPTER 2 · 밤의 골목", "경량 적 [U/우클릭] 포획 → 투척으로 중량 적 격파!", _player != null ? _player.ActivePortraitTexture : null, new Color(1f, 0.46f, 0.92f), 1.20f);
+            }
             UpdatePhaseHud(CountAlive(_wave2Enemies));
         }
 
@@ -372,6 +532,11 @@ namespace MagicalGirl2D
             if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlaySlingshot(true);
             if (MagicalGirl2DVfx.Instance != null)
                 MagicalGirl2DVfx.Instance.SpawnShockwaveRing(new Vector3(zone1BarrierX, 4.5f, 0f), new Color(0.45f, 0.96f, 1f, 1f), 4.2f, 0.40f);
+            if (_hud != null)
+            {
+                _hud.SetMinimapContext("CH.3 · 고층 도시");
+                _hud.TriggerCutIn("CHAPTER 3 · 고층 도시", "공중 기동 [Q] · 더블점프 · 탄환 패링 [J]으로 고층 돌파!", _player != null ? _player.ActivePortraitTexture : null, new Color(1f, 0.86f, 0.30f), 1.25f);
+            }
             UpdatePhaseHud();
         }
 
@@ -387,6 +552,7 @@ namespace MagicalGirl2D
 
             if (_hud != null)
             {
+                _hud.SetMinimapContext("FINAL · BOSS");
                 _hud.TriggerCutIn(
                     "WARNING · BOSS!!",
                     "NIGHTMARE MARIONETTE EMPRESS 강림",
@@ -524,16 +690,16 @@ namespace MagicalGirl2D
             switch (_phase)
             {
                 case StagePhase.Wave1:
-                    _hud.SetObjective("WAVE 1/2 · NIGHTMARE VANGUARD", $"남은 적 {remaining}체 처치 시 다음 웨이브! · [J] 베기 / [U] 실 포획→투척", new Color(0.45f, 0.94f, 1f, 1f));
+                    _hud.SetObjective("CHAPTER 1 · 첫 번째 변신", $"남은 적 {remaining}체 · [J/좌클릭] 기본 공격 & [Q] 와이어 이동 익히기!", new Color(0.45f, 0.94f, 1f, 1f));
                     break;
                 case StagePhase.Wave2:
-                    _hud.SetObjective("WAVE 2/2 · MASKED ELITES", $"남은 적 {remaining}체 처치 시 활강 맵 개방! · 게이지 100% 시 [R] 필살기", new Color(1.0f, 0.56f, 0.94f, 1f));
+                    _hud.SetObjective("CHAPTER 2 · 밤의 골목", $"남은 적 {remaining}체 · [U/우클릭] 포획→투척 익히기! · 100% 시 [R] 필살기", new Color(1.0f, 0.56f, 0.94f, 1f));
                     break;
                 case StagePhase.SkylineGauntlet:
-                    _hud.SetObjective("SKYLINE OPEN!! ▶▶ 오른쪽 고층 활강!", "2.5D 스카이브릿지 [W/S] 3레인 돌파 & BACK 레인 회복 물약(+2 HP)!", new Color(1.0f, 0.86f, 0.30f, 1f));
+                    _hud.SetObjective("CHAPTER 3 · 고층 도시 ▶▶", "[Q] 공중 기동 · [SPACE×2] 더블점프 · [J] 탄환 패링으로 스카이브릿지까지!", new Color(1.0f, 0.86f, 0.30f, 1f));
                     break;
                 case StagePhase.BossFight:
-                    _hud.SetObjective("BOSS · NIGHTMARE MARIONETTE EMPRESS", "실드 시 경량 적 포획→투척으로 실드 파괴!", new Color(1f, 0.26f, 0.44f, 1f));
+                    _hud.SetObjective("FINAL BOSS · NIGHTMARE EMPRESS", "배운 모든 기술 총동원! 2페이즈 [W/S] 3레인 회피 & 등 뒤 우회 파훼!", new Color(1f, 0.26f, 0.44f, 1f));
                     break;
             }
         }
@@ -585,6 +751,41 @@ namespace MagicalGirl2D
             mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
             vis.GetComponent<MeshRenderer>().sharedMaterial = mat;
+            return go;
+        }
+
+        private static GameObject CreatePrologueAwakeningRift(Vector3 pos)
+        {
+            var go = new GameObject("Prologue_StarlightRift");
+            go.transform.position = pos;
+
+            var core = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Destroy(core.GetComponent<Collider>());
+            core.transform.SetParent(go.transform, false);
+            core.transform.localScale = new Vector3(0.65f, 0.65f, 0.65f);
+            core.transform.localRotation = Quaternion.Euler(45f, 45f, 0f);
+
+            Shader sh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (sh == null) sh = Shader.Find("Sprites/Default");
+            var mat = new Material(sh);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", new Color(1.0f, 0.34f, 0.88f, 0.95f));
+            core.GetComponent<MeshRenderer>().sharedMaterial = mat;
+
+            var ring = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Destroy(ring.GetComponent<Collider>());
+            ring.transform.SetParent(go.transform, false);
+            ring.transform.localScale = new Vector3(1.05f, 0.14f, 1.05f);
+            var rMat = new Material(sh);
+            if (rMat.HasProperty("_BaseColor")) rMat.SetColor("_BaseColor", new Color(0.18f, 0.96f, 1.0f, 0.92f));
+            ring.GetComponent<MeshRenderer>().sharedMaterial = rMat;
+
+            var lGo = new GameObject("RiftPointLight");
+            lGo.transform.SetParent(go.transform, false);
+            var pt = lGo.AddComponent<Light>();
+            pt.type = LightType.Point;
+            pt.color = new Color(1.0f, 0.40f, 0.90f);
+            pt.intensity = 10.5f;
+            pt.range = 8.0f;
             return go;
         }
     }
