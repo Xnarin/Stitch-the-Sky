@@ -127,8 +127,8 @@ namespace MagicalGirl2D
         [SerializeField] private float slashDeflectRadius = 2.65f;
 
         [Header("7. Alley Z-Depth & Misc Timings")]
-        [SerializeField] private float alleyDepthSpeed = 2.8f;
-        [SerializeField] private float alleyDepthRunSpeed = 4.6f;
+        [SerializeField] private float alleyDepthSpeed = 4.8f;
+        [SerializeField] private float alleyDepthRunSpeed = 7.2f;
         [SerializeField] private float hurtDuration = 0.42f;
         [SerializeField] private float downDuration = 1.15f;
         [SerializeField] private float victoryDuration = 0.95f;
@@ -247,6 +247,7 @@ namespace MagicalGirl2D
         private float _deathCollapseTilt;
         private bool _wasInAlleyDepth;
         private ViewAngle _savedStreetAngle = ViewAngle.Angle45;
+        private SpriteRenderer _depthFootRingSr;
         private string _statusMessage = "";
         private float _statusTimer;
         private string _portraitMood = "Default";
@@ -322,6 +323,8 @@ namespace MagicalGirl2D
         public WireDummyTarget HighlightedDummy => _highlightedDummy;
         public bool IsEvading => _isDashing || _isShootingWire || _isZipping || _isApproachingHeavy || _evadeGraceTimer > 0f;
         public AlleyDepthZone ActiveAlley => _activeAlley;
+        public bool IsInThreeLaneArena => _activeAlley != null && _activeAlley.isActiveZone && _activeAlley.isThreeLaneArena;
+        public int CurrentDepthLane => IsInThreeLaneArena ? _activeAlley.GetClosestLaneIndex(transform.position.z) : 0;
 
         public void AddSilkGauge(float amount)
         {
@@ -357,6 +360,7 @@ namespace MagicalGirl2D
             _vignettePixelTex.Apply();
 
             CreateFlashOverlay();
+            CreateDepthFootRingOverlay();
             ApplyActiveController(resetToIdle: true);
             UpdateFacingSprite();
         }
@@ -364,9 +368,10 @@ namespace MagicalGirl2D
         private void Start()
         {
             _allAnchors = FindObjectsByType<WireAnchorPoint>();
-            _allAlleys = FindObjectsByType<AlleyDepthZone>();
+            _allAlleys = FindObjectsByType<AlleyDepthZone>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             _allDummies = FindObjectsByType<WireDummyTarget>();
             _camCtrl = FindAnyObjectByType<MagicalGirl2DCamera>();
+            if (_camCtrl != null) _camCtrl.RefreshAlleys();
             _audio = MagicalGirl2DAudio.EnsureInstance();
             _vfx = MagicalGirl2DVfx.EnsureInstance();
             _bgm = MagicalGirl2DBgm.EnsureInstance();
@@ -378,6 +383,7 @@ namespace MagicalGirl2D
             Time.timeScale = 1f;
             if (_audio != null) { _audio.SetSwingTensionHum(0f, false); _audio.SetBulletTimeAudio(false); }
             if (_vfx != null) _vfx.UpdateRicochetAimArrow(Vector3.zero, Vector2.right, false);
+            if (_depthFootRingSr != null) Destroy(_depthFootRingSr.gameObject);
         }
 
         private void OnDestroy()
@@ -386,6 +392,7 @@ namespace MagicalGirl2D
             Time.timeScale = 1f;
             if (_audio != null) { _audio.SetSwingTensionHum(0f, false); _audio.SetBulletTimeAudio(false); }
             if (_vfx != null) _vfx.UpdateRicochetAimArrow(Vector3.zero, Vector2.right, false);
+            if (_depthFootRingSr != null) Destroy(_depthFootRingSr.gameObject);
         }
 
         private void HandleCombatSlashImpact(WireDummyTarget target, bool isFinisher, bool defeated)
@@ -1690,7 +1697,8 @@ namespace MagicalGirl2D
             foreach (var d in _allDummies)
             {
                 if (d == null || !d.IsAlive) continue;
-                if (Mathf.Abs(d.transform.position.z - transform.position.z) > 2.6f) continue;
+                float maxZDiff = d.customMaxTargetZDiff > 0.01f ? d.customMaxTargetZDiff : 2.6f;
+                if (Mathf.Abs(d.transform.position.z - transform.position.z) > maxZDiff) continue;
 
                 float dist = Vector2.Distance((Vector2)origin, (Vector2)d.AttachCenterWorld);
                 if (dist > maxRange) continue;
@@ -1723,17 +1731,69 @@ namespace MagicalGirl2D
 
         private void UpdateAlleyZoneDetection()
         {
-            if (_allAlleys == null || _allAlleys.Length == 0) return;
+            if (_allAlleys == null || _allAlleys.Length == 0)
+                _allAlleys = FindObjectsByType<AlleyDepthZone>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             AlleyDepthZone found = null;
             foreach (var z in _allAlleys)
             {
-                if (z != null && z.ContainsEntrance(transform.position)) { found = z; break; }
+                if (z != null && z.isActiveZone && z.ContainsEntrance(transform.position)) { found = z; break; }
             }
-            if (found != null && _activeAlley == null && transform.position.z < 0.3f)
+            if (found != null && _activeAlley == null)
             {
-                ShowStatus("교차로 골목 구역: [W] 안쪽 골목으로 진입 (8방향 이동 + 시점 전환)");
+                if (found.isThreeLaneArena)
+                    ShowStatus("2.5D 깊이 구역 진입! [W/S] 앞뒤 레인 이동 · [W/S+C] 레인 회피 대시!");
+                else if (transform.position.z < 0.3f)
+                    ShowStatus("교차로 골목 구역: [W] 안쪽 골목으로 진입 (8방향 이동 + 시점 전환)");
             }
             _activeAlley = found;
+            UpdateDepthFootRingVisual();
+        }
+
+        private void CreateDepthFootRingOverlay()
+        {
+            var go = new GameObject("DepthLaneFootRing");
+            _depthFootRingSr = go.AddComponent<SpriteRenderer>();
+            _depthFootRingSr.sortingOrder = 4;
+            const int s = 32;
+            var tex = new Texture2D(s, s, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Point;
+            float half = s * 0.5f;
+            for (int y = 0; y < s; y++)
+            {
+                for (int x = 0; x < s; x++)
+                {
+                    float dx = (x - half + 0.5f) / half;
+                    float dy = (y - half + 0.5f) / half;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    bool outer = r >= 0.72f && r <= 0.94f;
+                    bool inner = r <= 0.34f;
+                    if (outer) tex.SetPixel(x, y, Color.white);
+                    else if (inner) tex.SetPixel(x, y, new Color(1f, 1f, 1f, 0.38f));
+                    else tex.SetPixel(x, y, Color.clear);
+                }
+            }
+            tex.Apply();
+            _depthFootRingSr.sprite = Sprite.Create(tex, new Rect(0, 0, s, s), new Vector2(0.5f, 0.5f), 20f);
+            go.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+            go.SetActive(false);
+        }
+
+        private void UpdateDepthFootRingVisual()
+        {
+            if (_depthFootRingSr == null) return;
+            bool show = IsInThreeLaneArena && IsAlive;
+            if (_depthFootRingSr.gameObject.activeSelf != show)
+                _depthFootRingSr.gameObject.SetActive(show);
+            if (!show) return;
+
+            int lane = _activeAlley.GetClosestLaneIndex(transform.position.z);
+            Color laneCol = lane == 0 ? new Color(0.32f, 0.96f, 1.0f, 0.92f)
+                          : (lane == 1 ? new Color(1.0f, 0.86f, 0.32f, 0.92f)
+                                       : new Color(1.0f, 0.38f, 0.84f, 0.92f));
+            float pulse = 1.0f + 0.10f * Mathf.Sin(Time.time * 9f);
+            _depthFootRingSr.transform.position = new Vector3(transform.position.x, _activeAlley.deckFloorY + 0.05f, transform.position.z);
+            _depthFootRingSr.transform.localScale = new Vector3(1.15f * pulse, 1.15f * pulse, 1f);
+            _depthFootRingSr.color = laneCol;
         }
 
         private float HandleAlleyDepthMovement(float moveX, float moveY, bool runHeld, out bool clampedAlleyX)
@@ -1741,7 +1801,7 @@ namespace MagicalGirl2D
             clampedAlleyX = false;
             float moveZInput = 0f;
 
-            if (_activeAlley != null && _activeAlley.ContainsEntrance(transform.position))
+            if (_activeAlley != null && _activeAlley.isActiveZone && _activeAlley.ContainsEntrance(transform.position))
             {
                 if (Mathf.Abs(moveY) > 0.05f)
                 {
@@ -1751,7 +1811,7 @@ namespace MagicalGirl2D
                     moveZInput = moveY;
                 }
 
-                if (transform.position.z > _activeAlley.minZ + 0.45f)
+                if (_activeAlley.lockHorizontalWallsWhenDeep && transform.position.z > _activeAlley.minZ + 0.45f)
                 {
                     float clampedX = Mathf.Clamp(transform.position.x, _activeAlley.minX + 0.25f, _activeAlley.maxX - 0.25f);
                     if (Mathf.Abs(clampedX - transform.position.x) > 0.001f)
@@ -1857,7 +1917,25 @@ namespace MagicalGirl2D
             TriggerCameraPunch(-dashDir, -0.35f, 0.16f);
             if (_actionTrails != null) _actionTrails.PulseRibbon(dashDuration + 0.18f, new Color(0.95f, 0.50f, 1.0f, 1f));
             if (_afterimage != null) _afterimage.TriggerBurst(dashDuration + 0.08f, isCombat: true);
-            yield return new WaitForSeconds(dashDuration);
+
+            // Support snappy Z-Lane Depth-Step Dash when holding W/S inside a 3-Lane 2.5D Arena!
+            bool depthDash = IsInThreeLaneArena && Mathf.Abs(inputY) > 0.1f;
+            float zDashVel = depthDash ? Mathf.Sign(inputY) * 14.5f : 0f;
+            if (depthDash && Mathf.Abs(inputX) < 0.15f)
+            {
+                _rb.linearVelocity = new Vector2(_rb.linearVelocity.x * 0.25f, 0f);
+            }
+            float elapsedDash = 0f;
+            while (elapsedDash < dashDuration)
+            {
+                elapsedDash += Time.deltaTime;
+                if (depthDash && _activeAlley != null)
+                {
+                    float nz = Mathf.Clamp(transform.position.z + zDashVel * Time.deltaTime, _activeAlley.minZ, _activeAlley.maxZ);
+                    transform.position = new Vector3(transform.position.x, transform.position.y, nz);
+                }
+                yield return null;
+            }
             _rb.gravityScale = savedG;
             // Keep smooth carry-over momentum after Air Dash!
             _rb.linearVelocity = new Vector2(_rb.linearVelocity.x * (_isGrounded ? 0.4f : 0.72f), _rb.linearVelocity.y * 0.65f);
@@ -2264,8 +2342,9 @@ namespace MagicalGirl2D
         public void RefreshCachedSceneRefs()
         {
             _allAnchors = FindObjectsByType<WireAnchorPoint>();
-            _allAlleys = FindObjectsByType<AlleyDepthZone>();
+            _allAlleys = FindObjectsByType<AlleyDepthZone>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             _allDummies = FindObjectsByType<WireDummyTarget>();
+            if (_camCtrl != null) _camCtrl.RefreshAlleys();
         }
 
         private IEnumerator DoHurtRoutine(float knockbackDirX)

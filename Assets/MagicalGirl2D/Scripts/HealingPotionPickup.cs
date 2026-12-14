@@ -76,7 +76,8 @@ namespace MagicalGirl2D
             if (_player == null || !_player.IsAlive) return;
 
             Vector3 pCtr = _player.transform.position + Vector3.up * 0.56f;
-            if (Vector2.Distance(pCtr, transform.position) <= pickupRadius)
+            if (Vector2.Distance(pCtr, transform.position) <= pickupRadius &&
+                Mathf.Abs(pCtr.z - transform.position.z) <= 1.65f)
             {
                 Collect();
             }

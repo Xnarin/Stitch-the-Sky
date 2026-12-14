@@ -109,6 +109,11 @@ namespace MagicalGirl2D
 
         public float CurrentOrbitYaw => _currentYaw;
 
+        public void RefreshAlleys()
+        {
+            _alleys = FindObjectsByType<AlleyDepthZone>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        }
+
         public void SetBounds(float newMinX, float newMaxX, float newMinY = 1.65f, float newMaxY = 12.2f)
         {
             minX = newMinX;

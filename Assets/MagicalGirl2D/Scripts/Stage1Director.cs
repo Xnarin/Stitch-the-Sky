@@ -126,8 +126,8 @@ namespace MagicalGirl2D
                 else zone1Heavy[i].gameObject.SetActive(false);
             }
 
-            // Spawn 2 Pixel-Art Magical Healing Potions along Phase 2 & Pre-Boss!
-            SpawnHealingPotion("HealingPotion_Skybridge25D", new Vector3(65.0f, 5.45f, 0f));
+            // Spawn 2 Pixel-Art Magical Healing Potions along Phase 2 (Back Lane reward!) & Pre-Boss!
+            SpawnHealingPotion("HealingPotion_Skybridge25D", new Vector3(65.0f, 5.45f, 4.0f));
             SpawnHealingPotion("HealingPotion_PreBossHelipad", new Vector3(109.2f, 6.05f, 0f));
 
             // Ensure Boss object exists on Zone 3 Grand Helipad!
@@ -194,6 +194,7 @@ namespace MagicalGirl2D
 
             if (_player != null) _player.IsInputLocked = false;
             if (SkylineAbyssHazard.Instance != null) SkylineAbyssHazard.Instance.ResetStats();
+            if (DepthLaneGimmickController.Instance != null) DepthLaneGimmickController.Instance.ResetGimmick();
             if (_boss != null) _boss.DeactivateAndReset();
             if (_hud != null)
             {
@@ -241,6 +242,24 @@ namespace MagicalGirl2D
             EnterBossFightPhase();
         }
 
+        public void JumpToSkybridgeForShowcase()
+        {
+            if (!_initialized) InitializeStage();
+            if (_hud != null) _hud.HideTitleScreen();
+            if (_player != null) _player.IsInputLocked = false;
+            if (_zone1BarrierObj != null) _zone1BarrierObj.SetActive(false);
+            SetEnemyGroupState(_wave1Enemies, active: false, allowRespawn: false);
+            SetEnemyGroupState(_wave2Enemies, active: false, allowRespawn: false);
+            if (DepthLaneGimmickController.Instance != null) DepthLaneGimmickController.Instance.ResetGimmick();
+            EnterSkylineGauntletPhase();
+            if (_player != null)
+            {
+                _player.transform.position = new Vector3(62.0f, 4.95f, 2.2f);
+                var rb = _player.GetComponent<Rigidbody2D>();
+                if (rb != null) rb.linearVelocity = Vector2.zero;
+            }
+        }
+
         private void Update()
         {
             if (!_initialized || _phase == StagePhase.Title || _phase == StagePhase.VictorySequence
@@ -272,9 +291,22 @@ namespace MagicalGirl2D
             {
                 if (_player != null)
                 {
-                    float distLeft = Mathf.Max(0f, bossTriggerX - _player.transform.position.x);
-                    if (_hud != null)
-                        _hud.SetNavigationArrow(+1, $"GO RIGHT ▶▶  ({distLeft:F0}m)", new Color(1f, 0.86f, 0.28f, 1f));
+                    var gimmick = DepthLaneGimmickController.Instance;
+                    bool onLockedBridge = gimmick != null && !gimmick.IsUnlocked && gimmick.IsPlayerOnBridge();
+                    if (onLockedBridge && _hud != null)
+                    {
+                        _hud.SetObjective(
+                            $"2.5D SKYBRIDGE · 봉인 코어 {gimmick.RemainingCores}개 남음!",
+                            "[W/S] 3레인 빔 회피! 뒤쪽(BACK) 레인의 봉인 코어 2개 파괴 시 관문 개방!",
+                            new Color(1f, 0.44f, 0.90f, 1f));
+                        _hud.SetNavigationArrow(0, "");
+                    }
+                    else
+                    {
+                        float distLeft = Mathf.Max(0f, bossTriggerX - _player.transform.position.x);
+                        if (_hud != null)
+                            _hud.SetNavigationArrow(+1, $"GO RIGHT ▶▶  ({distLeft:F0}m)", new Color(1f, 0.86f, 0.28f, 1f));
+                    }
                     if (_player.transform.position.x >= bossTriggerX)
                     {
                         if (_hud != null) _hud.SetNavigationArrow(0, "");
@@ -498,7 +530,7 @@ namespace MagicalGirl2D
                     _hud.SetObjective("WAVE 2/2 · MASKED ELITES", $"남은 적 {remaining}체 처치 시 활강 맵 개방! · 게이지 100% 시 [R] 필살기", new Color(1.0f, 0.56f, 0.94f, 1f));
                     break;
                 case StagePhase.SkylineGauntlet:
-                    _hud.SetObjective("SKYLINE OPEN!! ▶▶ 오른쪽 고층 활강!", "2.5D 브릿지·보스 앞 회복 물약(+2 HP) 획득! · 심연 추락 시 -1 HP", new Color(1.0f, 0.86f, 0.30f, 1f));
+                    _hud.SetObjective("SKYLINE OPEN!! ▶▶ 오른쪽 고층 활강!", "2.5D 스카이브릿지 [W/S] 3레인 돌파 & BACK 레인 회복 물약(+2 HP)!", new Color(1.0f, 0.86f, 0.30f, 1f));
                     break;
                 case StagePhase.BossFight:
                     _hud.SetObjective("BOSS · NIGHTMARE MARIONETTE EMPRESS", "실드 시 경량 적 포획→투척으로 실드 파괴!", new Color(1f, 0.26f, 0.44f, 1f));

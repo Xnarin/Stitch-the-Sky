@@ -112,6 +112,14 @@ namespace MagicalGirl2D
         private CanvasGroup _toastGroup;
         private Text _toastTxt;
 
+        // 7B. Pixel-Art 2.5D 3-Lane Depth Radar (Only visible inside Skybridge / Boss Phase 2!)
+        private CanvasGroup _depthRadarGroup;
+        private Text _depthRadarHeaderTxt;
+        private Text _depthRadarSubTxt;
+        private readonly Image[] _depthLaneBg = new Image[3];
+        private readonly Text[] _depthLaneLabel = new Text[3];
+        private readonly Text[] _depthLaneTag = new Text[3];
+
         // 8. Full-Width Illustrated Anime Ultimate Splash
         private CanvasGroup _ultSplashGroup;
         private RectTransform _ultSplashBandRt;
@@ -618,6 +626,9 @@ namespace MagicalGirl2D
                 }
             }
 
+            // 8B. Pixel 2.5D 3-Lane Depth Radar Live Binding!
+            UpdateDepthLaneRadarUi(t, dt);
+
             // 9. Gothic Boss Health Bar Update
             if (_bossActive)
             {
@@ -635,8 +646,14 @@ namespace MagicalGirl2D
                 if (_bossStateTxt != null)
                 {
                     if (_bossStaggered) { _bossStateTxt.text = "★ STAGGERED · 2× DAMAGE!!"; _bossStateTxt.color = new Color(1f, 0.90f, 0.36f); }
-                    else if (_bossShielded) { _bossStateTxt.text = "◆ BARRIER ACTIVE · 위습 우클릭 투척!"; _bossStateTxt.color = new Color(0.45f, 0.96f, 1f); }
-                    else if (_bossHp01 <= 0.5f) { _bossStateTxt.text = "★ PHASE 2 · ENRAGED ★"; _bossStateTxt.color = new Color(1f, 0.42f, 0.58f); }
+                    else if (_bossShielded)
+                    {
+                        _bossStateTxt.text = _bossHp01 <= 0.5f
+                            ? "◆ FRONT SHIELD · [W] BACK 등 뒤 우회 파훼!"
+                            : "◆ BARRIER ACTIVE · 위습 우클릭 투척!";
+                        _bossStateTxt.color = new Color(0.45f, 0.96f, 1f);
+                    }
+                    else if (_bossHp01 <= 0.5f) { _bossStateTxt.text = "★ PHASE 2 · 2.5D DIMENSION ★"; _bossStateTxt.color = new Color(1f, 0.42f, 0.78f); }
                     else { _bossStateTxt.text = ""; }
                 }
             }
@@ -746,6 +763,7 @@ namespace MagicalGirl2D
             BuildStyleRankCluster(gpGo.GetComponent<RectTransform>());
             BuildNavCue(gpGo.GetComponent<RectTransform>());
             BuildGothicBossBar(gpGo.GetComponent<RectTransform>());
+            BuildDepthLaneRadar(gpGo.GetComponent<RectTransform>());
             BuildToast(gpGo.GetComponent<RectTransform>());
 
             // 2. Cut-In Ribbon & Full-Width Anime Ultimate Splash & Center Victory/Defeat Banner
@@ -1076,6 +1094,217 @@ namespace MagicalGirl2D
             _bossStateTxt.rectTransform.offsetMin = _bossStateTxt.rectTransform.offsetMax = Vector2.zero;
 
             go.SetActive(false);
+        }
+
+        // ----------------------------------------------------------------------
+        // PIXEL-ART 2.5D 3-LANE DEPTH RADAR (Bottom-Left, Auto-Appears in 2.5D Arenas!)
+        // ----------------------------------------------------------------------
+        private void BuildDepthLaneRadar(RectTransform parent)
+        {
+            var go = CreateUiObject("PixelDepthLaneRadar", parent);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = rt.anchorMax = new Vector2(0f, 0f);
+            rt.pivot = new Vector2(0f, 0f);
+            rt.anchoredPosition = new Vector2(28f, 28f);
+            rt.sizeDelta = new Vector2(326f, 196f);
+            _depthRadarGroup = go.AddComponent<CanvasGroup>();
+            _depthRadarGroup.alpha = 0f;
+
+            // 16-bit Pixel Dark-Ink Outer Border + Deep Indigo Body
+            var outerImg = go.AddComponent<Image>();
+            outerImg.sprite = _whiteSpr;
+            outerImg.color = new Color(0.06f, 0.03f, 0.12f, 0.94f);
+            outerImg.raycastTarget = false;
+
+            var borderObj = CreateUiObject("GoldPixelBorder", rt);
+            var bRt = borderObj.GetComponent<RectTransform>();
+            bRt.anchorMin = Vector2.zero; bRt.anchorMax = Vector2.one;
+            bRt.offsetMin = new Vector2(4f, 4f); bRt.offsetMax = new Vector2(-4f, -4f);
+            var bImg = borderObj.AddComponent<Image>();
+            bImg.sprite = _whiteSpr;
+            bImg.color = new Color(0.45f, 0.94f, 1.0f, 0.72f);
+            bImg.raycastTarget = false;
+
+            var innerObj = CreateUiObject("InnerBg", rt);
+            var iRt = innerObj.GetComponent<RectTransform>();
+            iRt.anchorMin = Vector2.zero; iRt.anchorMax = Vector2.one;
+            iRt.offsetMin = new Vector2(8f, 8f); iRt.offsetMax = new Vector2(-8f, -8f);
+            var iImg = innerObj.AddComponent<Image>();
+            iImg.sprite = _whiteSpr;
+            iImg.color = new Color(0.07f, 0.05f, 0.16f, 0.95f);
+            iImg.raycastTarget = false;
+
+            _depthRadarHeaderTxt = CreateOutlinedText(rt, "Header", "◆ 2.5D DEPTH LANES", 16, TextAnchor.MiddleLeft, new Color(1f, 0.88f, 0.36f));
+            _depthRadarHeaderTxt.fontStyle = FontStyle.Bold;
+            _depthRadarHeaderTxt.rectTransform.anchorMin = new Vector2(0.06f, 0.79f);
+            _depthRadarHeaderTxt.rectTransform.anchorMax = new Vector2(0.94f, 0.95f);
+            _depthRadarHeaderTxt.rectTransform.offsetMin = _depthRadarHeaderTxt.rectTransform.offsetMax = Vector2.zero;
+
+            // Stack 3 rows from TOP (Lane 2 = BACK) to BOTTOM (Lane 0 = FRONT)
+            string[] laneNames = { "FRONT [S]", "MID", "BACK  [W]" };
+            for (int lane = 0; lane < 3; lane++)
+            {
+                float yMin = 0.20f + lane * 0.19f;
+                float yMax = yMin + 0.165f;
+
+                var rowGo = CreateUiObject($"LaneRow_{lane}", rt);
+                var rRt = rowGo.GetComponent<RectTransform>();
+                rRt.anchorMin = new Vector2(0.06f, yMin);
+                rRt.anchorMax = new Vector2(0.94f, yMax);
+                rRt.offsetMin = rRt.offsetMax = Vector2.zero;
+                var rowImg = rowGo.AddComponent<Image>();
+                rowImg.sprite = _whiteSpr;
+                rowImg.color = new Color(0.14f, 0.11f, 0.28f, 0.90f);
+                rowImg.raycastTarget = false;
+                _depthLaneBg[lane] = rowImg;
+
+                var lbl = CreateOutlinedText(rRt, "Label", laneNames[lane], 15, TextAnchor.MiddleLeft, new Color(0.86f, 0.94f, 1f));
+                lbl.fontStyle = FontStyle.Bold;
+                lbl.rectTransform.anchorMin = new Vector2(0.04f, 0f);
+                lbl.rectTransform.anchorMax = new Vector2(0.56f, 1f);
+                lbl.rectTransform.offsetMin = lbl.rectTransform.offsetMax = Vector2.zero;
+                _depthLaneLabel[lane] = lbl;
+
+                var tag = CreateOutlinedText(rRt, "Tag", "", 14, TextAnchor.MiddleRight, Color.white);
+                tag.fontStyle = FontStyle.Bold;
+                tag.rectTransform.anchorMin = new Vector2(0.50f, 0f);
+                tag.rectTransform.anchorMax = new Vector2(0.96f, 1f);
+                tag.rectTransform.offsetMin = tag.rectTransform.offsetMax = Vector2.zero;
+                _depthLaneTag[lane] = tag;
+            }
+
+            _depthRadarSubTxt = CreateOutlinedText(rt, "SubHint", "[W/S] 레인 이동 · [W/S+C] 레인 대시", 13, TextAnchor.MiddleCenter, new Color(0.72f, 0.88f, 1f));
+            _depthRadarSubTxt.rectTransform.anchorMin = new Vector2(0.04f, 0.04f);
+            _depthRadarSubTxt.rectTransform.anchorMax = new Vector2(0.96f, 0.18f);
+            _depthRadarSubTxt.rectTransform.offsetMin = _depthRadarSubTxt.rectTransform.offsetMax = Vector2.zero;
+
+            go.SetActive(false);
+        }
+
+        private void UpdateDepthLaneRadarUi(float t, float dt)
+        {
+            if (_depthRadarGroup == null || _player == null) return;
+
+            var gimmick = DepthLaneGimmickController.Instance;
+            var boss = Stage1Director.Instance != null ? Stage1Director.Instance.BossRef : null;
+            bool inBossDepth = boss != null && boss.IsDepthArenaActive;
+            bool inBridgeDepth = _player.IsInThreeLaneArena && gimmick != null && gimmick.IsPlayerOnBridge();
+            bool shouldShow = !_titleVisible && !_resultVisible && (_player.IsInThreeLaneArena || inBossDepth);
+
+            if (shouldShow && !_depthRadarGroup.gameObject.activeSelf)
+                _depthRadarGroup.gameObject.SetActive(true);
+
+            _depthRadarGroup.alpha = Mathf.MoveTowards(_depthRadarGroup.alpha, shouldShow ? 1f : 0f, dt * 6f);
+            if (_depthRadarGroup.alpha <= 0.01f && !shouldShow)
+            {
+                if (_depthRadarGroup.gameObject.activeSelf) _depthRadarGroup.gameObject.SetActive(false);
+                return;
+            }
+
+            int pLane = _player.CurrentDepthLane;
+            bool anyDanger = false;
+            bool[] danger = new bool[3];
+            for (int i = 0; i < 3; i++)
+            {
+                danger[i] = (inBossDepth && boss.IsBossLaneDanger(i)) || (inBridgeDepth && gimmick.IsLaneDanger(i));
+                if (danger[i]) anyDanger = true;
+            }
+
+            if (_depthRadarHeaderTxt != null)
+            {
+                if (inBossDepth)
+                {
+                    _depthRadarHeaderTxt.text = boss.IsFrontShieldFlankable
+                        ? "★ [W] BACK 등 뒤 우회 찬스!!"
+                        : "◆ BOSS 2.5D DIMENSION";
+                    _depthRadarHeaderTxt.color = boss.IsFrontShieldFlankable
+                        ? Color.Lerp(new Color(1f, 0.88f, 0.34f), new Color(1f, 0.42f, 0.90f), 0.5f + 0.5f * Mathf.Sin(t * 10f))
+                        : new Color(1f, 0.48f, 0.88f);
+                }
+                else if (inBridgeDepth && !gimmick.IsUnlocked)
+                {
+                    _depthRadarHeaderTxt.text = $"◆ SKYBRIDGE · 봉인 코어 {gimmick.RemainingCores}개";
+                    _depthRadarHeaderTxt.color = new Color(0.45f, 0.96f, 1f);
+                }
+                else
+                {
+                    _depthRadarHeaderTxt.text = "◆ 2.5D DEPTH LANES";
+                    _depthRadarHeaderTxt.color = new Color(1f, 0.88f, 0.36f);
+                }
+            }
+
+            string[] baseLabels = { "FRONT [S]", "MID", "BACK  [W]" };
+            for (int lane = 0; lane < 3; lane++)
+            {
+                bool isHere = (lane == pLane);
+                bool isDanger = danger[lane];
+                bool isSafeHighlight = anyDanger && !isDanger;
+
+                Color bgCol;
+                if (isDanger)
+                {
+                    float flash = 0.55f + 0.45f * Mathf.Abs(Mathf.Sin(t * 14f));
+                    bgCol = new Color(0.86f * flash, 0.12f, 0.28f, 0.92f);
+                }
+                else if (isHere)
+                {
+                    bgCol = lane == 0 ? new Color(0.14f, 0.56f, 0.68f, 0.92f)
+                          : (lane == 1 ? new Color(0.62f, 0.48f, 0.14f, 0.92f)
+                                       : new Color(0.64f, 0.18f, 0.54f, 0.92f));
+                }
+                else if (isSafeHighlight)
+                {
+                    bgCol = new Color(0.10f, 0.42f, 0.36f, 0.86f);
+                }
+                else
+                {
+                    bgCol = new Color(0.13f, 0.10f, 0.26f, 0.85f);
+                }
+
+                if (_depthLaneBg[lane] != null) _depthLaneBg[lane].color = bgCol;
+                if (_depthLaneLabel[lane] != null)
+                {
+                    _depthLaneLabel[lane].text = (isHere ? "▶ " : "  ") + baseLabels[lane];
+                    _depthLaneLabel[lane].color = isHere ? new Color(1f, 0.98f, 0.72f) : new Color(0.82f, 0.90f, 1f);
+                }
+                if (_depthLaneTag[lane] != null)
+                {
+                    string tagStr = "";
+                    Color tagCol = Color.white;
+                    if (isDanger)
+                    {
+                        tagStr = isHere ? "!! 회피 !!" : "!! DANGER";
+                        tagCol = new Color(1f, 0.92f, 0.50f);
+                    }
+                    else if (isSafeHighlight)
+                    {
+                        tagStr = isHere ? "★ SAFE (YOU)" : "★ SAFE";
+                        tagCol = new Color(0.54f, 1f, 0.80f);
+                    }
+                    else if (inBossDepth && boss.IsFrontShieldFlankable && lane == 2)
+                    {
+                        tagStr = isHere ? "★ 공격!!" : "★ FLANK!";
+                        tagCol = new Color(1f, 0.88f, 0.36f);
+                    }
+                    else if (inBossDepth && boss.BossCurrentLane == lane)
+                    {
+                        tagStr = isHere ? "YOU · BOSS" : "BOSS";
+                        tagCol = new Color(0.42f, 0.62f, 1f);
+                    }
+                    else if (inBridgeDepth && !gimmick.IsUnlocked && lane == 2)
+                    {
+                        tagStr = isHere ? $"YOU · CORE×{gimmick.RemainingCores}" : $"CORE×{gimmick.RemainingCores}";
+                        tagCol = new Color(1f, 0.54f, 0.92f);
+                    }
+                    else if (isHere)
+                    {
+                        tagStr = "◆ YOU";
+                        tagCol = new Color(0.56f, 0.96f, 1f);
+                    }
+                    _depthLaneTag[lane].text = tagStr;
+                    _depthLaneTag[lane].color = tagCol;
+                }
+            }
         }
 
         private void BuildToast(RectTransform parent)
@@ -1440,11 +1669,11 @@ namespace MagicalGirl2D
 
             string body =
                 "<b><color=#7CEBFF>A / D · SPACE</color></b>\n이동 · 점프 · 스윙 관성 도약\n\n" +
-                "<b><color=#7CEBFF>W / S</color></b>\n2.5D 네온 브릿지 앞·뒤 이동\n\n" +
+                "<b><color=#FF8AD6>W / S  (+ C 대시)</color></b>\n2.5D 3레인 앞·뒤 회피 & 등 뒤 우회!\n\n" +
                 "<b><color=#FFD966>마우스 조준 + Q</color></b>\n마법 실 발사 (홀드=스윙 / 탭=짚)\n\n" +
                 "<b><color=#FF8AD6>J / 좌클릭</color></b>  ·  3타 공중 베기 · 패링\n" +
                 "<b><color=#FF8AD6>U / 우클릭</color></b>  ·  경량 포획→투척 · 중량 리코셰\n" +
-                "<b><color=#7CEBFF>C / SHIFT</color></b>  ·  에어 대시 & 저스트 회피\n" +
+                "<b><color=#7CEBFF>C / SHIFT</color></b>  ·  에어/레인 대시 & 저스트 회피\n" +
                 "<b><color=#FFD966>R</color></b> 필살기  ·  <b><color=#FFD966>T</color></b> 변신  ·  <b><color=#FFD966>M</color></b> BGM";
 
             var guide = CreateOutlinedText(rt, "GuideBody", body, 20, TextAnchor.UpperCenter, new Color(0.93f, 0.96f, 1f));

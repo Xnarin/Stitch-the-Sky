@@ -8,12 +8,18 @@ namespace MagicalGirl2D
     /// </summary>
     public class AlleyDepthZone : MonoBehaviour
     {
-        [Header("Corridor Bounds (World Space)")]
+        [Header("Corridor / 2.5D Arena Bounds (World Space)")]
+        public bool isActiveZone = true;
+        public bool isThreeLaneArena = false;
+        [Tooltip("True for narrow side-alleys (prevents walking through side walls). False for open-ended 2.5D Skybridges/Helipads.")]
+        public bool lockHorizontalWallsWhenDeep = true;
         public float minX = 1.1f;
         public float maxX = 4.3f;
         public float minZ = 0.0f;
         public float maxZ = 12.6f;
         public float maxAllowedY = 2.8f;
+        public float deckFloorY = 0.0f;
+        public float[] laneZs = new float[] { 0.0f, 2.2f, 4.4f };
 
         [Header("Camera Orbit Settings")]
         [Tooltip("When true, camera smoothly shifts to 2.5D angled perspective immediately upon entering X bounds (great for Neon Skybridges!).")]
@@ -27,8 +33,32 @@ namespace MagicalGirl2D
         [Tooltip("Wider FOV inside alley for dramatic 3D corridor perspective shift!")]
         public float alleyCameraFov = 36f;
 
+        public int GetClosestLaneIndex(float z)
+        {
+            if (laneZs == null || laneZs.Length == 0) return 0;
+            int best = 0;
+            float bestDiff = Mathf.Abs(z - laneZs[0]);
+            for (int i = 1; i < laneZs.Length; i++)
+            {
+                float d = Mathf.Abs(z - laneZs[i]);
+                if (d < bestDiff)
+                {
+                    bestDiff = d;
+                    best = i;
+                }
+            }
+            return best;
+        }
+
+        public float GetLaneZ(int laneIndex)
+        {
+            if (laneZs == null || laneZs.Length == 0) return 0f;
+            return laneZs[Mathf.Clamp(laneIndex, 0, laneZs.Length - 1)];
+        }
+
         public bool ContainsEntrance(Vector3 playerPos)
         {
+            if (!isActiveZone) return false;
             return playerPos.x >= minX && playerPos.x <= maxX &&
                    playerPos.z >= (minZ - 0.35f) && playerPos.z <= (maxZ + 0.35f) &&
                    playerPos.y <= maxAllowedY;
@@ -36,6 +66,7 @@ namespace MagicalGirl2D
 
         public bool IsDeepInside(Vector3 playerPos)
         {
+            if (!isActiveZone) return false;
             // Only lock X to alley walls when actually stepped deep into Z!
             // Never trap the player horizontally on a 2.5D Skybridge at Z == 0!
             return playerPos.z > (minZ + 0.65f) && playerPos.x >= (minX - 0.4f) && playerPos.x <= (maxX + 0.4f);
@@ -46,6 +77,7 @@ namespace MagicalGirl2D
         /// </summary>
         public float GetCameraOrbitBlend(Vector3 playerPos)
         {
+            if (!isActiveZone) return 0f;
             if (playerPos.x < minX - 1.2f || playerPos.x > maxX + 1.2f) return 0f;
             if (autoShiftOnHorizontalEntry)
             {

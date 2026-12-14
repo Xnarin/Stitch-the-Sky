@@ -18,6 +18,8 @@ namespace MagicalGirl2D
         public int maxHp = 4;
         public bool allowRespawn = true;
         public bool suppressOverheadHpBar = false;
+        [Tooltip("Optional custom Z-depth targeting tolerance. <= 0 uses default 2.6m.")]
+        public float customMaxTargetZDiff = 0f;
         public System.Func<int, bool, int> CustomDamageModifier; // (rawDmg, isFinisher) -> modifiedDmg (used by NightmareBoss!)
         [SerializeField] private float respawnDelay = 4.2f;
         [SerializeField] private Vector2 centerOffset = new Vector2(0f, 0.56f);

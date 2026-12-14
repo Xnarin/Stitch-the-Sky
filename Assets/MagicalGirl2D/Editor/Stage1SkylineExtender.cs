@@ -218,16 +218,29 @@ namespace MagicalGirl2D
                 asphaltMat, concreteMat, metalMat, neonCyanMat);
 
             var zone25 = bridgeRoot.AddComponent<AlleyDepthZone>();
-            zone25.minX = 58.2f;
-            zone25.maxX = 71.8f;
+            zone25.isActiveZone = true;
+            zone25.isThreeLaneArena = true;
+            zone25.lockHorizontalWallsWhenDeep = false;
+            zone25.minX = 58.0f;
+            zone25.maxX = 72.0f;
             zone25.minZ = 0.0f;
-            zone25.maxZ = 4.6f;
-            zone25.maxAllowedY = 9.5f;
+            zone25.maxZ = 4.4f;
+            zone25.maxAllowedY = 12.5f;
+            zone25.deckFloorY = 4.6f;
+            zone25.laneZs = new float[] { 0.0f, 2.2f, 4.4f };
             zone25.autoShiftOnHorizontalEntry = true;
             zone25.alleyCameraYawDeg = -17f;
-            zone25.alleyCameraPitchDeg = 15.5f;
-            zone25.alleyCameraDistance = 9.8f;
+            zone25.alleyCameraPitchDeg = 16.0f;
+            zone25.alleyCameraDistance = 10.6f;
             zone25.alleyCameraFov = 38f;
+
+            // Attach Phase 2B Signature 2.5D 3-Lane Depth Gimmick Controller!
+            var bridgeGimmick = bridgeRoot.AddComponent<DepthLaneGimmickController>();
+            bridgeGimmick.bridgeMinX = 58.0f;
+            bridgeGimmick.bridgeMaxX = 72.0f;
+            bridgeGimmick.deckFloorY = 4.62f;
+            bridgeGimmick.gateBarrierX = 72.25f;
+            bridgeGimmick.laneZs = new float[] { 0.0f, 2.2f, 4.4f };
 
             // Real Tokyo Urban Street Props lining the back walkway of the 2.5D Skybridge!
             SpawnTokyo("TokyoProp_VendingMachine", bridgeRoot.transform, new Vector3(65.0f, 4.6f, 4.5f), 180f, Vector3.one);
@@ -261,6 +274,24 @@ namespace MagicalGirl2D
             bossArenaRoot.transform.SetParent(extRoot.transform, false);
             CreateTexturedSkybridgeDeck(bossArenaRoot.transform, "BossHelipad_Deck", new Vector2(124.0f, 5.2f), 40.0f, 8.2f, 2.0f,
                 asphaltMat, concreteMat, metalMat, neonGoldMat);
+
+            // Dormant 2.5D Dimensional Arena Zone on Boss Helipad — Awakens at Boss Phase 2 (<= 50% HP)!
+            var bossDepthZone = bossArenaRoot.AddComponent<AlleyDepthZone>();
+            bossDepthZone.isActiveZone = false;
+            bossDepthZone.isThreeLaneArena = true;
+            bossDepthZone.lockHorizontalWallsWhenDeep = false;
+            bossDepthZone.minX = 104.5f;
+            bossDepthZone.maxX = 143.5f;
+            bossDepthZone.minZ = 0.0f;
+            bossDepthZone.maxZ = 4.4f;
+            bossDepthZone.maxAllowedY = 16.5f;
+            bossDepthZone.deckFloorY = 5.22f;
+            bossDepthZone.laneZs = new float[] { 0.0f, 2.2f, 4.4f };
+            bossDepthZone.autoShiftOnHorizontalEntry = true;
+            bossDepthZone.alleyCameraYawDeg = -11.5f;
+            bossDepthZone.alleyCameraPitchDeg = 13.0f;
+            bossDepthZone.alleyCameraDistance = 15.2f;
+            bossDepthZone.alleyCameraFov = 42f;
 
             // Glowing Golden Helipad "H" Emblem + Octagonal Landing Ring right on the center of the Rooftop Deck!
             CreateHelipadEmblem(bossArenaRoot.transform, new Vector3(124.0f, 5.22f, 1.4f), neonGoldMat);
