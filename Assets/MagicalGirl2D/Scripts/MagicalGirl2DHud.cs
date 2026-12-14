@@ -46,6 +46,8 @@ namespace MagicalGirl2D
         private Sprite _radialGlowSpr;
         private Sprite _heartFullSpr;
         private Sprite _heartEmptySpr;
+        private Sprite _hazardChevronSpr;
+        private Sprite _scanlineSpr;
         private Font _uiFont;
 
         // ======================================================================
@@ -120,18 +122,27 @@ namespace MagicalGirl2D
         private readonly Text[] _depthLaneLabel = new Text[3];
         private readonly Text[] _depthLaneTag = new Text[3];
 
-        // 8. Full-Width Illustrated Anime Ultimate Splash
+        // 8. Hip Cyberpunk Pixel Cut-In Splash (Ultimate [R] & Transform [T])
         private CanvasGroup _ultSplashGroup;
         private RectTransform _ultSplashBandRt;
         private RawImage _ultSplashArtImg;
+        private RawImage _ultSplashGlitchCyan;
+        private RawImage _ultSplashGlitchPink;
+        private RawImage _ultSplashTopHazard;
+        private RawImage _ultSplashBotHazard;
+        private Image _ultSplashAuraImg;
+        private Image _ultSplashBadgeBgImg;
         private RectTransform _ultSplashSweepRt;
         private Text _ultSplashTitleTxt;
+        private Text _ultSplashTitleShadowTxt;
         private Text _ultSplashSubTxt;
+        private bool _ultSplashIsTransform;
 
-        // 9. Sleek Cut-In Ribbon (Transform / Boss Warning)
+        // 9. Sleek Cyber-Hazard Cut-In Ribbon (Boss Warning / Phase 2)
         private CanvasGroup _cutInGroup;
         private RectTransform _cutInBandRt;
         private Image _cutInTopLine, _cutInBotLine;
+        private RawImage _cutInTopHazard, _cutInBotHazard;
         private RawImage _cutInPortraitImg;
         private Text _cutInTitleTxt;
         private Text _cutInSubTxt;
@@ -282,21 +293,43 @@ namespace MagicalGirl2D
 
         public void TriggerUltimateSplash(string title, string sub, float duration = 1.15f, bool isTransformStyle = false)
         {
+            _ultSplashIsTransform = isTransformStyle;
             Texture2D chosen = isTransformStyle ? (_transformCutInTex ?? _ultimateCutInTex) : _ultimateCutInTex;
+            if (chosen != null) chosen.filterMode = FilterMode.Point;
             if (_ultSplashArtImg != null && chosen != null) _ultSplashArtImg.texture = chosen;
+            if (_ultSplashGlitchCyan != null && chosen != null) _ultSplashGlitchCyan.texture = chosen;
+            if (_ultSplashGlitchPink != null && chosen != null) _ultSplashGlitchPink.texture = chosen;
+
+            Color primaryNeon = isTransformStyle ? new Color(1.0f, 0.24f, 0.72f) : new Color(0.06f, 0.96f, 1.0f);
+            Color secondaryNeon = isTransformStyle ? new Color(0.06f, 0.96f, 1.0f) : new Color(1.0f, 0.24f, 0.72f);
+
+            if (_ultSplashAuraImg != null) _ultSplashAuraImg.color = new Color(primaryNeon.r, primaryNeon.g, primaryNeon.b, 0.55f);
+            if (_ultSplashBadgeBgImg != null) _ultSplashBadgeBgImg.color = new Color(primaryNeon.r, primaryNeon.g, primaryNeon.b, 0.94f);
+            if (_ultSplashTopHazard != null) _ultSplashTopHazard.color = primaryNeon;
+            if (_ultSplashBotHazard != null) _ultSplashBotHazard.color = secondaryNeon;
+
             if (_ultSplashEyebrowTxt != null)
             {
                 _ultSplashEyebrowTxt.text = isTransformStyle
-                    ? "★  MAGICAL AWAKENING  ·  변신 완료  ★"
-                    : "★  PUPPETEER ORIGIN ART  ·  오의 해방  ★";
-                _ultSplashEyebrowTxt.color = isTransformStyle ? new Color(1f, 0.72f, 0.98f) : new Color(0.50f, 0.96f, 1f);
+                    ? "◆ CYBER-MAGIC // MODE:ON"
+                    : "◆ OVERDRIVE // ULTIMATE 001";
+                _ultSplashEyebrowTxt.color = new Color(0.05f, 0.03f, 0.14f);
             }
             if (_ultSplashTitleTxt != null)
             {
                 _ultSplashTitleTxt.text = title;
-                _ultSplashTitleTxt.color = isTransformStyle ? new Color(1f, 0.80f, 0.98f) : new Color(1f, 0.93f, 0.52f);
+                _ultSplashTitleTxt.color = isTransformStyle ? new Color(1f, 0.96f, 1f) : new Color(1f, 0.95f, 0.45f);
             }
-            if (_ultSplashSubTxt != null) _ultSplashSubTxt.text = sub;
+            if (_ultSplashTitleShadowTxt != null)
+            {
+                _ultSplashTitleShadowTxt.text = title;
+                _ultSplashTitleShadowTxt.color = secondaryNeon;
+            }
+            if (_ultSplashSubTxt != null)
+            {
+                _ultSplashSubTxt.text = sub;
+                _ultSplashSubTxt.color = isTransformStyle ? new Color(0.54f, 0.98f, 1f) : new Color(1f, 0.84f, 0.98f);
+            }
             _ultSplashDuration = Mathf.Max(0.45f, duration);
             _ultSplashTimer = _ultSplashDuration;
             if (_ultSplashGroup != null) _ultSplashGroup.gameObject.SetActive(true);
@@ -490,41 +523,73 @@ namespace MagicalGirl2D
                 _whiteFlashImg.color = new Color(1f, 0.98f, 0.92f, _whiteImpactFlashAlpha);
             }
 
-            // 3. Full-Width Illustrated Anime Ultimate Splash Animation
+            // 3. Hip Cyberpunk Pixel Cut-In Splash Animation (Glitch-Slam + Chromatic RGB Split + Scrolling Hazard Rails!)
             if (_ultSplashTimer > 0f && _ultSplashGroup != null)
             {
                 _ultSplashTimer -= dt;
                 float p = 1f - Mathf.Clamp01(_ultSplashTimer / _ultSplashDuration);
-                float easeIn = 1f - Mathf.Pow(1f - Mathf.Clamp01(p / 0.16f), 3f);
-                float exit = Mathf.Clamp01((p - 0.78f) / 0.22f);
-                float alpha = (1f - exit * exit) * Mathf.Clamp01(easeIn * 1.4f);
+                float easeIn = 1f - Mathf.Pow(1f - Mathf.Clamp01(p / 0.14f), 3f);
+                float exit = Mathf.Clamp01((p - 0.80f) / 0.20f);
+                float alpha = (1f - exit * exit) * Mathf.Clamp01(easeIn * 1.5f);
 
                 _ultSplashGroup.alpha = alpha;
+
+                // Impact cyberpunk glitch jitter during first 0.24s!
+                float glitchEnv = Mathf.Clamp01(1f - p / 0.26f);
+                float stepTick = Mathf.Floor(t * 28f);
+                float jitterX = glitchEnv > 0.01f ? (Mathf.Sin(stepTick * 17.3f) * 18f * glitchEnv) : 0f;
+                float jitterY = glitchEnv > 0.01f ? (Mathf.Cos(stepTick * 23.7f) * 7f * glitchEnv) : 0f;
+
                 if (_ultSplashBandRt != null)
                 {
-                    float scaleY = (0.78f + 0.22f * easeIn) * (1f - exit * 0.45f);
-                    float slideX = (1f - easeIn) * 320f - exit * 260f;
+                    float scaleY = (0.72f + 0.28f * easeIn) * (1f - exit * 0.45f);
+                    float slideX = (1f - easeIn) * 340f - exit * 280f + jitterX;
                     _ultSplashBandRt.localScale = new Vector3(1f, scaleY, 1f);
-                    _ultSplashBandRt.anchoredPosition = new Vector2(slideX, 18f);
+                    _ultSplashBandRt.anchoredPosition = new Vector2(slideX, 18f + jitterY);
                 }
+
+                // Chromatic RGB Cyan/Pink Pixel Ghost Split (dramatic slam -> subtle hip cyber offset!)
+                float splitPx = 4f + glitchEnv * 32f;
+                const float artBaseX = -110f;
+                if (_ultSplashGlitchCyan != null)
+                {
+                    _ultSplashGlitchCyan.rectTransform.anchoredPosition = new Vector2(artBaseX - splitPx, glitchEnv * 4f);
+                    _ultSplashGlitchCyan.color = new Color(0.0f, 0.96f, 1.0f, 0.34f + glitchEnv * 0.48f);
+                }
+                if (_ultSplashGlitchPink != null)
+                {
+                    _ultSplashGlitchPink.rectTransform.anchoredPosition = new Vector2(artBaseX + splitPx, -glitchEnv * 4f);
+                    _ultSplashGlitchPink.color = new Color(1.0f, 0.16f, 0.62f, 0.34f + glitchEnv * 0.48f);
+                }
+
+                // Scroll top & bottom cyberpunk pixel hazard chevron tapes in opposite directions!
+                if (_ultSplashTopHazard != null)
+                    _ultSplashTopHazard.uvRect = new Rect(t * 1.8f, 0f, 52f, 1f);
+                if (_ultSplashBotHazard != null)
+                    _ultSplashBotHazard.uvRect = new Rect(-t * 1.8f, 0f, 52f, 1f);
+
                 if (_ultSplashSweepRt != null)
                 {
-                    float su = Mathf.Clamp01((p - 0.06f) / 0.48f);
-                    _ultSplashSweepRt.anchoredPosition = new Vector2(Mathf.Lerp(-1200f, 1200f, su), 0f);
+                    float su = Mathf.Clamp01((p - 0.05f) / 0.42f);
+                    _ultSplashSweepRt.anchoredPosition = new Vector2(Mathf.Lerp(-1300f, 1300f, su), 0f);
                 }
                 if (_ultSplashTimer <= 0f) _ultSplashGroup.gameObject.SetActive(false);
             }
 
-            // 4. Sleek Cut-In Ribbon Animation (Transform / Boss Warning)
+            // 4. Sleek Cyber-Hazard Cut-In Ribbon Animation (Boss Warning / Phase 2)
             if (_cutInTimer > 0f && _cutInGroup != null)
             {
                 _cutInTimer -= dt;
                 float p = 1f - Mathf.Clamp01(_cutInTimer / _cutInDuration);
-                float easeIn = 1f - Mathf.Pow(1f - Mathf.Clamp01(p / 0.18f), 3f);
-                float exit = Mathf.Clamp01((p - 0.78f) / 0.22f);
-                _cutInGroup.alpha = (1f - exit) * Mathf.Clamp01(easeIn * 1.4f);
+                float easeIn = 1f - Mathf.Pow(1f - Mathf.Clamp01(p / 0.16f), 3f);
+                float exit = Mathf.Clamp01((p - 0.80f) / 0.20f);
+                float glitchEnv = Mathf.Clamp01(1f - p / 0.24f);
+                float jitterX = glitchEnv > 0.01f ? Mathf.Sin(Mathf.Floor(t * 26f) * 19.1f) * 14f * glitchEnv : 0f;
+                _cutInGroup.alpha = (1f - exit) * Mathf.Clamp01(easeIn * 1.5f);
                 if (_cutInBandRt != null)
-                    _cutInBandRt.anchoredPosition = new Vector2((1f - easeIn) * 180f - exit * 140f, 110f);
+                    _cutInBandRt.anchoredPosition = new Vector2((1f - easeIn) * 240f - exit * 180f + jitterX, 112f);
+                if (_cutInTopHazard != null) _cutInTopHazard.uvRect = new Rect(t * 2.2f, 0f, 48f, 1f);
+                if (_cutInBotHazard != null) _cutInBotHazard.uvRect = new Rect(-t * 2.2f, 0f, 48f, 1f);
                 if (_cutInTimer <= 0f) _cutInGroup.gameObject.SetActive(false);
             }
 
@@ -1333,7 +1398,7 @@ namespace MagicalGirl2D
         }
 
         // ----------------------------------------------------------------------
-        // FULL-WIDTH ILLUSTRATED ANIME ULTIMATE SPLASH (ui_ultimate_cutin)
+        // HIP NEON CYBERPUNK PIXEL CUT-IN SPLASH (Tilted Blade + RGB Glitch + Hazard Rails!)
         // ----------------------------------------------------------------------
         private void BuildUltimateAnimeSplash(RectTransform parent)
         {
@@ -1342,87 +1407,158 @@ namespace MagicalGirl2D
             _ultSplashGroup = go.AddComponent<CanvasGroup>();
             _ultSplashGroup.blocksRaycasts = false;
 
+            // Dynamic -3.0 deg tilted diagonal cyber-blade band (oversized width so tilted edges bleed off-screen cleanly!)
             var band = CreateUiObject("SplashBand", go.GetComponent<RectTransform>());
             _ultSplashBandRt = band.GetComponent<RectTransform>();
             _ultSplashBandRt.anchorMin = new Vector2(0f, 0.5f);
             _ultSplashBandRt.anchorMax = new Vector2(1f, 0.5f);
             _ultSplashBandRt.pivot = new Vector2(0.5f, 0.5f);
-            _ultSplashBandRt.anchoredPosition = new Vector2(0f, 22f);
-            _ultSplashBandRt.sizeDelta = new Vector2(0f, 480f);
+            _ultSplashBandRt.anchoredPosition = new Vector2(0f, 18f);
+            _ultSplashBandRt.sizeDelta = new Vector2(280f, 520f);
+            _ultSplashBandRt.localRotation = Quaternion.Euler(0f, 0f, -3.0f);
 
-            // Radiant outer aura strip
+            // Electric Neon Outer Glow Rim
             var aura = CreateUiObject("Aura", _ultSplashBandRt);
             var aRt = aura.GetComponent<RectTransform>();
             aRt.anchorMin = Vector2.zero; aRt.anchorMax = Vector2.one;
-            aRt.offsetMin = new Vector2(0f, -18f); aRt.offsetMax = new Vector2(0f, 18f);
-            var aImg = aura.AddComponent<Image>();
-            aImg.color = new Color(1.0f, 0.44f, 0.86f, 0.42f);
-            aImg.raycastTarget = false;
+            aRt.offsetMin = new Vector2(0f, -14f); aRt.offsetMax = new Vector2(0f, 14f);
+            _ultSplashAuraImg = aura.AddComponent<Image>();
+            _ultSplashAuraImg.color = new Color(0.06f, 0.96f, 1.0f, 0.52f);
+            _ultSplashAuraImg.raycastTarget = false;
 
-            // Main artwork mask
+            // Main Pixel Artwork Mask
             var mask = CreateUiObject("ArtMask", _ultSplashBandRt);
             StretchFull(mask);
             var mImg = mask.AddComponent<Image>();
-            mImg.color = new Color(0.04f, 0.03f, 0.14f, 0.98f);
+            mImg.color = new Color(0.03f, 0.02f, 0.09f, 0.99f);
             mImg.raycastTarget = false;
             mask.AddComponent<RectMask2D>();
+            RectTransform maskRt = mask.GetComponent<RectTransform>();
 
-            // Preserve natural 1280x520 chibi proportions cleanly (AspectRatioFitter EnvelopeParent -> ZERO stretching!)
-            var artGo = CreateUiObject("CutInArtwork", mask.GetComponent<RectTransform>());
-            StretchFull(artGo);
-            _ultSplashArtImg = artGo.AddComponent<RawImage>();
-            _ultSplashArtImg.texture = _ultimateCutInTex;
-            _ultSplashArtImg.raycastTarget = false;
-            var arf = artGo.AddComponent<AspectRatioFitter>();
-            arf.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
-            arf.aspectRatio = 1280f / 520f;
+            // Chromatic RGB Glitch Ghost Layers (Cyan & Hot-Pink pixel offset behind crisp artwork!)
+            _ultSplashGlitchCyan = CreateCutInArtLayer(maskRt, "GlitchGhostCyan", new Color(0.0f, 0.96f, 1.0f, 0.45f));
+            _ultSplashGlitchPink = CreateCutInArtLayer(maskRt, "GlitchGhostPink", new Color(1.0f, 0.16f, 0.62f, 0.45f));
 
-            // Right-side dark starry fade for crisp dramatic skill title contrast
-            var fadeGo = CreateUiObject("RightTextScrim", mask.GetComponent<RectTransform>());
+            // Primary True-Pixel 420x180 Chibi Cyber-Magic Cut-In Artwork (ZERO stretching, Point-filtered!)
+            _ultSplashArtImg = CreateCutInArtLayer(maskRt, "CutInArtwork", Color.white);
+
+            // Subtle Left-Side Cyber Runway Scrim so street-arcade pixel typography pops with 100% contrast!
+            var fadeGo = CreateUiObject("LeftTextScrim", maskRt);
             var fRt = fadeGo.GetComponent<RectTransform>();
-            fRt.anchorMin = new Vector2(0.50f, 0f); fRt.anchorMax = new Vector2(1f, 1f);
+            fRt.anchorMin = new Vector2(0f, 0f); fRt.anchorMax = new Vector2(0.50f, 1f);
             fRt.offsetMin = fRt.offsetMax = Vector2.zero;
             var fImg = fadeGo.AddComponent<Image>();
-            fImg.sprite = _gradLeftFadeSpr;
-            fImg.color = new Color(0.04f, 0.03f, 0.14f, 0.72f);
+            fImg.sprite = _gradRightFadeSpr;
+            fImg.color = new Color(0.03f, 0.02f, 0.10f, 0.72f);
             fImg.raycastTarget = false;
 
-            // Diagonal white-gold kinetic light sweep
-            var sweepGo = CreateUiObject("LightSweep", mask.GetComponent<RectTransform>());
+            // Crisp Pixel CRT Scanline Overlay across the entire cut-in!
+            var scanGo = CreateUiObject("PixelScanlines", maskRt);
+            StretchFull(scanGo);
+            var scanImg = scanGo.AddComponent<RawImage>();
+            scanImg.texture = _scanlineSpr != null ? _scanlineSpr.texture : null;
+            scanImg.uvRect = new Rect(0f, 0f, 1f, 130f);
+            scanImg.color = new Color(0f, 0f, 0.06f, 0.24f);
+            scanImg.raycastTarget = false;
+
+            // High-Speed Neon Cyan-White Kinetic Slash Sweep
+            var sweepGo = CreateUiObject("LightSweep", maskRt);
             _ultSplashSweepRt = sweepGo.GetComponent<RectTransform>();
             _ultSplashSweepRt.anchorMin = _ultSplashSweepRt.anchorMax = new Vector2(0.5f, 0.5f);
-            _ultSplashSweepRt.sizeDelta = new Vector2(260f, 600f);
+            _ultSplashSweepRt.sizeDelta = new Vector2(220f, 680f);
             _ultSplashSweepRt.localRotation = Quaternion.Euler(0f, 0f, -18f);
             var swImg = sweepGo.AddComponent<Image>();
             swImg.sprite = _gradCenterFadeSpr;
-            swImg.color = new Color(1f, 0.98f, 0.84f, 0.44f);
+            swImg.color = new Color(0.55f, 0.98f, 1.0f, 0.52f);
             swImg.raycastTarget = false;
 
-            // Twin luminous gold & cyan speed borders
-            AddBandLine(_ultSplashBandRt, 1f, 6f, new Color(1f, 0.88f, 0.34f));
-            AddBandLine(_ultSplashBandRt, 0f, 6f, new Color(1f, 0.88f, 0.34f));
+            // Scrolling Cyberpunk Pixel Hazard Chevron Rails (Top & Bottom!)
+            _ultSplashTopHazard = CreateHazardRail(_ultSplashBandRt, "TopHazardRail", isTop: true, height: 16f, new Color(0.06f, 0.96f, 1.0f));
+            _ultSplashBotHazard = CreateHazardRail(_ultSplashBandRt, "BotHazardRail", isTop: false, height: 16f, new Color(1.0f, 0.22f, 0.68f));
+            AddBandLine(_ultSplashBandRt, 1f, 4f, Color.white);
+            AddBandLine(_ultSplashBandRt, 0f, 4f, Color.white);
 
-            // Right-aligned dramatic skill typography
-            _ultSplashEyebrowTxt = CreateOutlinedText(_ultSplashBandRt, "Eyebrow", "★  PUPPETEER ORIGIN ART  ·  오의 해방  ★", 22, TextAnchor.MiddleRight, new Color(0.50f, 0.96f, 1f));
+            // LEFT-ALIGNED HIP CYBER-STREET TYPOGRAPHY (Clean left runway — NEVER covers chibi hero on right!)
+            var badgeGo = CreateUiObject("CyberBadgeBox", _ultSplashBandRt);
+            var bRt = badgeGo.GetComponent<RectTransform>();
+            bRt.anchorMin = new Vector2(0.09f, 0.70f); bRt.anchorMax = new Vector2(0.36f, 0.80f);
+            bRt.offsetMin = bRt.offsetMax = Vector2.zero;
+            _ultSplashBadgeBgImg = badgeGo.AddComponent<Image>();
+            _ultSplashBadgeBgImg.sprite = _whiteSpr;
+            _ultSplashBadgeBgImg.color = new Color(0.06f, 0.96f, 1.0f, 0.95f);
+            _ultSplashBadgeBgImg.raycastTarget = false;
+
+            _ultSplashEyebrowTxt = CreateOutlinedText(bRt, "Eyebrow", "◆ OVERDRIVE // ULTIMATE 001", 20, TextAnchor.MiddleCenter, new Color(0.05f, 0.03f, 0.14f));
             _ultSplashEyebrowTxt.fontStyle = FontStyle.Bold;
-            _ultSplashEyebrowTxt.rectTransform.anchorMin = new Vector2(0.46f, 0.68f); _ultSplashEyebrowTxt.rectTransform.anchorMax = new Vector2(0.96f, 0.82f);
-            _ultSplashEyebrowTxt.rectTransform.offsetMin = _ultSplashEyebrowTxt.rectTransform.offsetMax = Vector2.zero;
+            StretchFull(_ultSplashEyebrowTxt.gameObject);
+            var ebOutline = _ultSplashEyebrowTxt.GetComponent<Outline>();
+            if (ebOutline != null) ebOutline.effectColor = new Color(1f, 1f, 1f, 0.25f);
 
-            _ultSplashTitleTxt = CreateOutlinedText(_ultSplashBandRt, "UltTitle", "STITCH THE SKY!!", 78, TextAnchor.MiddleRight, new Color(1f, 0.93f, 0.52f));
+            // Chromatic Offset Shadow Clone behind Main Title!
+            _ultSplashTitleShadowTxt = CreateOutlinedText(_ultSplashBandRt, "UltTitleChroma", "STITCH THE SKY!!", 74, TextAnchor.MiddleLeft, new Color(1.0f, 0.22f, 0.68f));
+            _ultSplashTitleShadowTxt.fontStyle = FontStyle.BoldAndItalic;
+            _ultSplashTitleShadowTxt.rectTransform.anchorMin = new Vector2(0.09f, 0.34f); _ultSplashTitleShadowTxt.rectTransform.anchorMax = new Vector2(0.56f, 0.68f);
+            _ultSplashTitleShadowTxt.rectTransform.offsetMin = new Vector2(6f, -5f); _ultSplashTitleShadowTxt.rectTransform.offsetMax = new Vector2(6f, -5f);
+
+            _ultSplashTitleTxt = CreateOutlinedText(_ultSplashBandRt, "UltTitle", "STITCH THE SKY!!", 74, TextAnchor.MiddleLeft, new Color(1f, 0.95f, 0.45f));
             _ultSplashTitleTxt.fontStyle = FontStyle.BoldAndItalic;
-            _ultSplashTitleTxt.rectTransform.anchorMin = new Vector2(0.42f, 0.34f); _ultSplashTitleTxt.rectTransform.anchorMax = new Vector2(0.96f, 0.68f);
+            _ultSplashTitleTxt.rectTransform.anchorMin = new Vector2(0.09f, 0.34f); _ultSplashTitleTxt.rectTransform.anchorMax = new Vector2(0.56f, 0.68f);
             _ultSplashTitleTxt.rectTransform.offsetMin = _ultSplashTitleTxt.rectTransform.offsetMax = Vector2.zero;
 
-            _ultSplashSubTxt = CreateOutlinedText(_ultSplashBandRt, "UltSub", "인형술사 오의 · 천공의 진 실결계", 30, TextAnchor.MiddleRight, new Color(1f, 0.88f, 0.98f));
+            // Acid-Yellow / Cyan Cyber Accent Bar under Title
+            var slashBar = CreateUiObject("TitleAccentSlash", _ultSplashBandRt);
+            var sbRt = slashBar.GetComponent<RectTransform>();
+            sbRt.anchorMin = new Vector2(0.09f, 0.32f); sbRt.anchorMax = new Vector2(0.42f, 0.335f);
+            sbRt.offsetMin = sbRt.offsetMax = Vector2.zero;
+            var sbImg = slashBar.AddComponent<Image>();
+            sbImg.sprite = _whiteSpr;
+            sbImg.color = new Color(1f, 0.92f, 0.30f, 0.96f);
+            sbImg.raycastTarget = false;
+
+            _ultSplashSubTxt = CreateOutlinedText(_ultSplashBandRt, "UltSub", "인형술사 오의 · 천공의 진 실결계", 27, TextAnchor.MiddleLeft, new Color(1f, 0.86f, 0.98f));
             _ultSplashSubTxt.fontStyle = FontStyle.Bold;
-            _ultSplashSubTxt.rectTransform.anchorMin = new Vector2(0.46f, 0.16f); _ultSplashSubTxt.rectTransform.anchorMax = new Vector2(0.96f, 0.34f);
+            _ultSplashSubTxt.rectTransform.anchorMin = new Vector2(0.09f, 0.16f); _ultSplashSubTxt.rectTransform.anchorMax = new Vector2(0.54f, 0.31f);
             _ultSplashSubTxt.rectTransform.offsetMin = _ultSplashSubTxt.rectTransform.offsetMax = Vector2.zero;
 
             go.SetActive(false);
         }
 
+        private RawImage CreateCutInArtLayer(RectTransform parent, string name, Color tint)
+        {
+            // Right-pinned 3x integer-scaled (420x180 -> 1260x540) true pixel framing so 100% of her
+            // bow, pixel wings, finger-gun & glowing laser sewing needle display with ZERO cropping!
+            var artGo = CreateUiObject(name, parent);
+            var rt = artGo.GetComponent<RectTransform>();
+            rt.anchorMin = rt.anchorMax = new Vector2(1f, 0.5f);
+            rt.pivot = new Vector2(1f, 0.5f);
+            rt.anchoredPosition = new Vector2(-110f, 0f);
+            rt.sizeDelta = new Vector2(1260f, 540f);
+            var ri = artGo.AddComponent<RawImage>();
+            ri.texture = _ultimateCutInTex;
+            ri.color = tint;
+            ri.raycastTarget = false;
+            return ri;
+        }
+
+        private RawImage CreateHazardRail(RectTransform parent, string name, bool isTop, float height, Color tint)
+        {
+            var go = CreateUiObject(name, parent);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0f, isTop ? 1f : 0f);
+            rt.anchorMax = new Vector2(1f, isTop ? 1f : 0f);
+            rt.pivot = new Vector2(0.5f, isTop ? 1f : 0f);
+            rt.anchoredPosition = Vector2.zero;
+            rt.sizeDelta = new Vector2(0f, height);
+            var ri = go.AddComponent<RawImage>();
+            ri.texture = _hazardChevronSpr != null ? _hazardChevronSpr.texture : null;
+            ri.uvRect = new Rect(0f, 0f, 52f, 1f);
+            ri.color = tint;
+            ri.raycastTarget = false;
+            return ri;
+        }
+
         // ----------------------------------------------------------------------
-        // SLEEK CUT-IN RIBBON (TRANSFORM / BOSS WARNING)
+        // SLEEK CYBER-HAZARD CUT-IN RIBBON (BOSS WARNING / PHASE 2)
         // ----------------------------------------------------------------------
         private void BuildCutInRibbon(RectTransform parent)
         {
@@ -1434,16 +1570,19 @@ namespace MagicalGirl2D
             var band = CreateUiObject("Band", go.GetComponent<RectTransform>());
             _cutInBandRt = band.GetComponent<RectTransform>();
             _cutInBandRt.anchorMin = new Vector2(0f, 0.5f); _cutInBandRt.anchorMax = new Vector2(1f, 0.5f);
-            _cutInBandRt.anchoredPosition = new Vector2(0f, 110f);
-            _cutInBandRt.sizeDelta = new Vector2(0f, 168f);
+            _cutInBandRt.anchoredPosition = new Vector2(0f, 112f);
+            _cutInBandRt.sizeDelta = new Vector2(220f, 184f);
+            _cutInBandRt.localRotation = Quaternion.Euler(0f, 0f, -2.4f);
 
             var bg = band.AddComponent<Image>();
-            bg.sprite = _gradCenterFadeSpr;
-            bg.color = new Color(0.04f, 0.03f, 0.13f, 0.88f);
+            bg.sprite = _whiteSpr;
+            bg.color = new Color(0.05f, 0.02f, 0.12f, 0.93f);
             bg.raycastTarget = false;
 
-            _cutInTopLine = AddBandLine(_cutInBandRt, 1f, 4f, new Color(1f, 0.54f, 0.90f));
-            _cutInBotLine = AddBandLine(_cutInBandRt, 0f, 4f, new Color(1f, 0.54f, 0.90f));
+            _cutInTopHazard = CreateHazardRail(_cutInBandRt, "TopBossHazard", true, 14f, new Color(1.0f, 0.18f, 0.44f));
+            _cutInBotHazard = CreateHazardRail(_cutInBandRt, "BotBossHazard", false, 14f, new Color(1.0f, 0.86f, 0.24f));
+            _cutInTopLine = AddBandLine(_cutInBandRt, 1f, 3f, new Color(1f, 0.26f, 0.54f));
+            _cutInBotLine = AddBandLine(_cutInBandRt, 0f, 3f, new Color(1f, 0.26f, 0.54f));
 
             var portGo = CreateUiObject("CutInPort", _cutInBandRt);
             var pRt = portGo.GetComponent<RectTransform>();
@@ -1453,17 +1592,17 @@ namespace MagicalGirl2D
             _cutInPortraitImg = portGo.AddComponent<RawImage>();
             _cutInPortraitImg.raycastTarget = false;
 
-            _cutInTitleTxt = CreateOutlinedText(_cutInBandRt, "Title", "", 48, TextAnchor.MiddleLeft, Color.white);
-            _cutInTitleTxt.fontStyle = FontStyle.Bold;
+            _cutInTitleTxt = CreateOutlinedText(_cutInBandRt, "Title", "", 46, TextAnchor.MiddleLeft, Color.white);
+            _cutInTitleTxt.fontStyle = FontStyle.BoldAndItalic;
             _cutInTitleTxt.rectTransform.anchorMin = _cutInTitleTxt.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
             _cutInTitleTxt.rectTransform.anchoredPosition = new Vector2(115f, 22f);
-            _cutInTitleTxt.rectTransform.sizeDelta = new Vector2(740f, 68f);
+            _cutInTitleTxt.rectTransform.sizeDelta = new Vector2(760f, 68f);
 
-            _cutInSubTxt = CreateOutlinedText(_cutInBandRt, "Sub", "", 24, TextAnchor.MiddleLeft, new Color(0.94f, 0.96f, 1f));
+            _cutInSubTxt = CreateOutlinedText(_cutInBandRt, "Sub", "", 22, TextAnchor.MiddleLeft, new Color(0.94f, 0.96f, 1f));
             _cutInSubTxt.fontStyle = FontStyle.Bold;
             _cutInSubTxt.rectTransform.anchorMin = _cutInSubTxt.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
             _cutInSubTxt.rectTransform.anchoredPosition = new Vector2(115f, -30f);
-            _cutInSubTxt.rectTransform.sizeDelta = new Vector2(740f, 44f);
+            _cutInSubTxt.rectTransform.sizeDelta = new Vector2(760f, 44f);
 
             go.SetActive(false);
         }
@@ -1928,22 +2067,63 @@ namespace MagicalGirl2D
             _btnPlaqueSpr = LoadSpriteFromResource("UI/ui_btn_ornate", pointFilter: true);
             _modalFrameSpr = LoadSpriteFromResource("UI/ui_modal_frame", pointFilter: true);
             _ultimateCutInTex = Resources.Load<Texture2D>("UI/ui_ultimate_cutin");
+            if (_ultimateCutInTex != null) _ultimateCutInTex.filterMode = FilterMode.Point;
             _transformCutInTex = Resources.Load<Texture2D>("UI/ui_transform_cutin");
+            if (_transformCutInTex != null) _transformCutInTex.filterMode = FilterMode.Point;
 
             var wTex = new Texture2D(1, 1, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
             wTex.SetPixel(0, 0, Color.white);
             wTex.Apply();
             _whiteSpr = Sprite.Create(wTex, new Rect(0, 0, 1, 1), new Vector2(0.5f, 0.5f), 1f);
 
-            // 100% Crisp Pixel-Art Procedural Sprites (Pixel Circle + 4x4 Bayer Dither Fades + 16x16 Ruby Pixel Hearts!)
+            // 100% Crisp Pixel-Art Procedural Sprites (Pixel Circle + 4x4 Bayer Dither Fades + Cyber Hazard Rails + Scanlines!)
             _circleSpr = BuildCircleSprite(48);
             _gradRightFadeSpr = BuildBayerDitherGradientSprite(64, 16, u => Mathf.Pow(1f - u, 1.35f));
             _gradLeftFadeSpr = BuildBayerDitherGradientSprite(64, 16, u => Mathf.Pow(u, 1.35f));
             _gradCenterFadeSpr = BuildBayerDitherGradientSprite(64, 16, u => Mathf.Sin(u * Mathf.PI));
             _radialGlowSpr = BuildBayerRadialGlowSprite(48);
+            _hazardChevronSpr = BuildCyberHazardStripeSprite(16);
+            _scanlineSpr = BuildPixelScanlineSprite();
 
             _heartFullSpr = BuildHeartSprite(true);
             _heartEmptySpr = BuildHeartSprite(false);
+        }
+
+        private static Sprite BuildCyberHazardStripeSprite(int size)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Point,
+                wrapMode = TextureWrapMode.Repeat
+            };
+            Color dark = new Color(0.05f, 0.03f, 0.14f, 0.96f);
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    bool stripe = ((x + y) % size) < (size / 2);
+                    tex.SetPixel(x, y, stripe ? Color.white : dark);
+                }
+            }
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 16f);
+        }
+
+        private static Sprite BuildPixelScanlineSprite()
+        {
+            var tex = new Texture2D(2, 4, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Point,
+                wrapMode = TextureWrapMode.Repeat
+            };
+            for (int y = 0; y < 4; y++)
+            {
+                Color c = (y % 2 == 0) ? Color.white : Color.clear;
+                tex.SetPixel(0, y, c);
+                tex.SetPixel(1, y, c);
+            }
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, 2, 4), new Vector2(0.5f, 0.5f), 4f);
         }
 
         private static Sprite LoadSpriteFromResource(string path, bool pointFilter = true)
