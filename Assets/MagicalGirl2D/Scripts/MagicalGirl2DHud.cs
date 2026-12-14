@@ -183,12 +183,47 @@ namespace MagicalGirl2D
         private bool _minimapRiftVisible;
         private float _minimapRiftWorldX;
 
-        // 14. Prologue / Chapter Story Pixel Dialogue Bar (Bottom-Center)
+        // 14. MapleStory / LaTale-Style Interactive Visual Novel Cutscene Box (Bottom-Center)
+        public struct VnLine
+        {
+            public string stepTag;
+            public string speaker;
+            public string text;
+            public string mood;
+            public VnLine(string stepTag, string speaker, string text, string mood = "Default")
+            {
+                this.stepTag = stepTag;
+                this.speaker = speaker;
+                this.text = text;
+                this.mood = mood;
+            }
+        }
+
         private CanvasGroup _dialogueGroup;
         private RawImage _dialoguePortraitImg;
+        private Text _dialogueStepTagTxt;
         private Text _dialogueSpeakerTxt;
         private Text _dialogueBodyTxt;
+        private Text _dialogueNextHintTxt;
         private bool _dialogueVisible;
+        private VnLine[] _vnQueue;
+        private int _vnIndex;
+        private float _vnCharProgress;
+        private float _vnLineLockTimer;
+        private Action _onVnComplete;
+
+        // 15. Prologue Skip Corner Button & Full-Screen Stage Title Card (— STITCH THE SKY — Stage 01)
+        private GameObject _prologueSkipBtnObj;
+        private Action _onPrologueSkipClicked;
+        private bool _inPrologueMode;
+        private CanvasGroup _stageCardGroup;
+        private Text _stageCardMainTxt;
+        private Text _stageCardSubTxt;
+        private Image _stageCardLogoImg;
+        private bool _stageCardActive;
+        private float _stageCardTimer;
+        private float _stageCardHold = 2.4f;
+        private Action _onStageCardComplete;
 
         // World-Space Hero Micro-HP Bar
         private GameObject _worldBarRoot;
@@ -239,6 +274,133 @@ namespace MagicalGirl2D
 
         public bool IsTitleScreenOpen => _titleVisible;
         public bool IsPaused => _isPaused;
+        public bool IsVnActive => _dialogueVisible && _vnQueue != null;
+        public bool IsStageTitleCardActive => _stageCardActive;
+
+        public void SetPrologueMode(bool active, Action onSkip = null)
+        {
+            _inPrologueMode = active;
+            _onPrologueSkipClicked = active ? onSkip : null;
+            if (_prologueSkipBtnObj != null)
+            {
+                _prologueSkipBtnObj.SetActive(active && !_titleVisible && !_resultVisible && !_isPaused && !_stageCardActive);
+            }
+            if (_minimapGroup != null)
+            {
+                _minimapGroup.gameObject.SetActive(!active);
+            }
+        }
+
+        public void PlayVnSequence(VnLine[] lines, Action onComplete)
+        {
+            if (lines == null || lines.Length == 0)
+            {
+                onComplete?.Invoke();
+                return;
+            }
+            _vnQueue = lines;
+            _vnIndex = 0;
+            _onVnComplete = onComplete;
+            _dialogueVisible = true;
+            if (_player != null) _player.IsInputLocked = true;
+            if (_dialogueGroup != null)
+            {
+                _dialogueGroup.gameObject.SetActive(true);
+                _dialogueGroup.alpha = 0f;
+                _dialogueGroup.blocksRaycasts = true;
+                _dialogueGroup.interactable = true;
+            }
+            ApplyCurrentVnLine();
+        }
+
+        public void StopVnSequence()
+        {
+            _vnQueue = null;
+            _onVnComplete = null;
+            _dialogueVisible = false;
+            if (_dialogueGroup != null)
+            {
+                _dialogueGroup.alpha = 0f;
+                _dialogueGroup.blocksRaycasts = false;
+                _dialogueGroup.interactable = false;
+                _dialogueGroup.gameObject.SetActive(false);
+            }
+        }
+
+        private void ApplyCurrentVnLine()
+        {
+            if (_vnQueue == null || _vnIndex < 0 || _vnIndex >= _vnQueue.Length) return;
+            var line = _vnQueue[_vnIndex];
+            _vnCharProgress = 0f;
+            _vnLineLockTimer = 0.14f;
+            if (_dialogueStepTagTxt != null) _dialogueStepTagTxt.text = string.IsNullOrEmpty(line.stepTag) ? "PROLOGUE" : line.stepTag;
+            if (_dialogueSpeakerTxt != null) _dialogueSpeakerTxt.text = line.speaker;
+            if (_dialogueBodyTxt != null) _dialogueBodyTxt.text = "";
+            if (_dialoguePortraitImg != null && _player != null)
+            {
+                Texture2D tex = _player.GetStoryPortrait(line.mood);
+                _dialoguePortraitImg.texture = tex;
+                _dialoguePortraitImg.gameObject.SetActive(tex != null);
+            }
+            if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayWireShoot();
+        }
+
+        public void AdvanceVnLine()
+        {
+            if (_vnQueue == null || !_dialogueVisible || _vnLineLockTimer > 0f) return;
+            var line = _vnQueue[_vnIndex];
+            int fullLen = line.text != null ? line.text.Length : 0;
+            if (Mathf.FloorToInt(_vnCharProgress) < fullLen)
+            {
+                _vnCharProgress = fullLen;
+                if (_dialogueBodyTxt != null) _dialogueBodyTxt.text = line.text;
+                return;
+            }
+            _vnIndex++;
+            if (_vnIndex < _vnQueue.Length)
+            {
+                ApplyCurrentVnLine();
+            }
+            else
+            {
+                var cb = _onVnComplete;
+                StopVnSequence();
+                if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayAnchorLatch();
+                if (_player != null) _player.IsInputLocked = false;
+                cb?.Invoke();
+            }
+        }
+
+        public void ShowStageTitleCard(string stageLabel, string subLabel, float holdSec, Action onComplete)
+        {
+            _stageCardActive = true;
+            _stageCardTimer = 0f;
+            _stageCardHold = Mathf.Max(1.4f, holdSec);
+            _onStageCardComplete = onComplete;
+            if (_stageCardMainTxt != null) _stageCardMainTxt.text = stageLabel;
+            if (_stageCardSubTxt != null) _stageCardSubTxt.text = subLabel;
+            if (_stageCardGroup != null)
+            {
+                _stageCardGroup.gameObject.SetActive(true);
+                _stageCardGroup.alpha = 0f;
+                _stageCardGroup.blocksRaycasts = true;
+                _stageCardGroup.interactable = true;
+            }
+            if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayVictoryFanfare();
+        }
+
+        public void HideStageTitleCard()
+        {
+            _stageCardActive = false;
+            _onStageCardComplete = null;
+            if (_stageCardGroup != null)
+            {
+                _stageCardGroup.alpha = 0f;
+                _stageCardGroup.blocksRaycasts = false;
+                _stageCardGroup.interactable = false;
+                _stageCardGroup.gameObject.SetActive(false);
+            }
+        }
 
         public void ConfigurePauseCallbacks(Action onRetry, Action onReturnToTitle)
         {
@@ -581,15 +743,38 @@ namespace MagicalGirl2D
             float t = Time.unscaledTime;
 
             // 0. ESC Pause Toggle (works cleanly during active gameplay!)
-            if (!_titleVisible && !_resultVisible && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+            if (!_titleVisible && !_resultVisible && !_stageCardActive && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
             {
                 SetPaused(!_isPaused);
             }
             if (_pauseCornerBtnObj != null)
             {
-                _pauseCornerBtnObj.SetActive(!_titleVisible && !_resultVisible && !_isPaused);
+                _pauseCornerBtnObj.SetActive(!_titleVisible && !_resultVisible && !_isPaused && !_stageCardActive);
+            }
+            if (_prologueSkipBtnObj != null)
+            {
+                _prologueSkipBtnObj.SetActive(_inPrologueMode && !_titleVisible && !_resultVisible && !_isPaused && !_stageCardActive);
             }
             if (_isPaused) return;
+
+            // 0B. Full-Screen Cinematic Stage Title Card (— STITCH THE SKY — / Stage 01)
+            if (_stageCardActive && _stageCardGroup != null)
+            {
+                _stageCardTimer += dt;
+                float fadeIn = Mathf.Clamp01(_stageCardTimer / 0.45f);
+                float fadeOut = 1f - Mathf.Clamp01((_stageCardTimer - (_stageCardHold - 0.45f)) / 0.45f);
+                _stageCardGroup.alpha = Mathf.Min(fadeIn, fadeOut);
+                bool skipCard = _stageCardTimer > 0.65f &&
+                    ((Keyboard.current != null && (Keyboard.current.spaceKey.wasPressedThisFrame || Keyboard.current.enterKey.wasPressedThisFrame)) ||
+                     (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame));
+                if (_stageCardTimer >= _stageCardHold || skipCard)
+                {
+                    var cb = _onStageCardComplete;
+                    HideStageTitleCard();
+                    cb?.Invoke();
+                }
+                return;
+            }
 
             // 1. Title Screen Animation & Keyboard Quick-Start
             if (_titleVisible)
@@ -822,13 +1007,36 @@ namespace MagicalGirl2D
             // 8B. Pixel 2.5D 3-Lane Depth Radar Live Binding!
             UpdateDepthLaneRadarUi(t, dt);
 
-            // 8C. Cyber-Dot Side-Scroll Minimap & Prologue Dialogue Live Binding!
-            UpdateCyberMinimapUi(t, dt);
+            // 8C. Cyber-Dot Side-Scroll Minimap & Visual Novel Cutscene Live Binding!
+            if (!_inPrologueMode) UpdateCyberMinimapUi(t, dt);
             if (_dialogueGroup != null && _dialogueVisible)
             {
-                _dialogueGroup.alpha = Mathf.MoveTowards(_dialogueGroup.alpha, 1f, dt * 5f);
-                if (_dialoguePortraitImg != null && _player != null)
+                _dialogueGroup.alpha = Mathf.MoveTowards(_dialogueGroup.alpha, 1f, dt * 6.5f);
+                if (_vnQueue != null && _vnIndex < _vnQueue.Length)
+                {
+                    if (_vnLineLockTimer > 0f) _vnLineLockTimer -= dt;
+                    var line = _vnQueue[_vnIndex];
+                    string full = line.text ?? "";
+                    _vnCharProgress = Mathf.Min(full.Length, _vnCharProgress + dt * 44f);
+                    int shown = Mathf.Clamp(Mathf.FloorToInt(_vnCharProgress), 0, full.Length);
+                    if (_dialogueBodyTxt != null) _dialogueBodyTxt.text = full.Substring(0, shown);
+                    if (_dialogueNextHintTxt != null)
+                    {
+                        bool done = shown >= full.Length;
+                        float blink = done ? (0.48f + 0.52f * Mathf.Sin(t * 6.8f)) : 0.35f;
+                        _dialogueNextHintTxt.color = new Color(0.45f, 0.98f, 1f, blink);
+                        _dialogueNextHintTxt.text = done ? "▼  [SPACE / 클릭] 계속" : "…";
+                    }
+                    if (_vnLineLockTimer <= 0f && Keyboard.current != null &&
+                        (Keyboard.current.spaceKey.wasPressedThisFrame || Keyboard.current.enterKey.wasPressedThisFrame))
+                    {
+                        AdvanceVnLine();
+                    }
+                }
+                else if (_dialoguePortraitImg != null && _player != null)
+                {
                     _dialoguePortraitImg.texture = _player.ActivePortraitTexture;
+                }
             }
 
             // 9. Gothic Boss Health Bar Update
@@ -969,12 +1177,14 @@ namespace MagicalGirl2D
             BuildCyberMinimap(gpGo.GetComponent<RectTransform>());
             BuildPrologueDialogueBar(gpGo.GetComponent<RectTransform>());
             BuildPauseCornerButton(gpGo.GetComponent<RectTransform>());
+            BuildPrologueSkipCornerButton(gpGo.GetComponent<RectTransform>());
             BuildToast(gpGo.GetComponent<RectTransform>());
 
             // 2. Cut-In Ribbon & Full-Width Anime Ultimate Splash & Center Victory/Defeat Banner
             BuildCutInRibbon(root);
             BuildUltimateAnimeSplash(root);
             BuildCenterBanner(root);
+            BuildStageTitleCardOverlay(root);
 
             // 3. White Impact Flash
             var flashGo = CreateUiObject("WhiteImpactFlash", root);
@@ -1695,7 +1905,7 @@ namespace MagicalGirl2D
         }
 
         // ----------------------------------------------------------------------
-        // PROLOGUE / CHAPTER PIXEL STORY DIALOGUE BAR (Bottom-Center)
+        // MAPLESTORY / LATALE-STYLE VISUAL NOVEL CUTSCENE DIALOGUE BOX
         // ----------------------------------------------------------------------
         private void BuildPrologueDialogueBar(RectTransform parent)
         {
@@ -1703,16 +1913,22 @@ namespace MagicalGirl2D
             var rt = go.GetComponent<RectTransform>();
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f);
             rt.pivot = new Vector2(0.5f, 0f);
-            rt.anchoredPosition = new Vector2(0f, 30f);
-            rt.sizeDelta = new Vector2(820f, 118f);
+            rt.anchoredPosition = new Vector2(0f, 34f);
+            rt.sizeDelta = new Vector2(960f, 174f);
             _dialogueGroup = go.AddComponent<CanvasGroup>();
-            _dialogueGroup.blocksRaycasts = false;
+            _dialogueGroup.blocksRaycasts = true;
+            _dialogueGroup.interactable = true;
             _dialogueGroup.alpha = 0f;
 
             var outer = go.AddComponent<Image>();
             outer.sprite = _whiteSpr;
-            outer.color = new Color(0.05f, 0.03f, 0.12f, 0.94f);
-            outer.raycastTarget = false;
+            outer.color = new Color(0.04f, 0.02f, 0.10f, 0.96f);
+            outer.raycastTarget = true;
+
+            // Clicking anywhere on the VN box advances dialogue!
+            var clickBtn = go.AddComponent<Button>();
+            clickBtn.transition = Selectable.Transition.None;
+            clickBtn.onClick.AddListener(AdvanceVnLine);
 
             var rim = CreateUiObject("Rim", rt);
             var rRt = rim.GetComponent<RectTransform>();
@@ -1720,7 +1936,7 @@ namespace MagicalGirl2D
             rRt.offsetMin = new Vector2(3f, 3f); rRt.offsetMax = new Vector2(-3f, -3f);
             var rImg = rim.AddComponent<Image>();
             rImg.sprite = _whiteSpr;
-            rImg.color = new Color(1.0f, 0.28f, 0.74f, 0.85f);
+            rImg.color = new Color(1.0f, 0.28f, 0.76f, 0.90f);
             rImg.raycastTarget = false;
 
             var inner = CreateUiObject("Inner", rt);
@@ -1729,29 +1945,177 @@ namespace MagicalGirl2D
             inRt.offsetMin = new Vector2(6f, 6f); inRt.offsetMax = new Vector2(-6f, -6f);
             var inImg = inner.AddComponent<Image>();
             inImg.sprite = _whiteSpr;
-            inImg.color = new Color(0.07f, 0.05f, 0.17f, 0.96f);
+            inImg.color = new Color(0.06f, 0.04f, 0.16f, 0.96f);
             inImg.raycastTarget = false;
 
-            var portGo = CreateUiObject("DialoguePortrait", rt);
-            var pRt = portGo.GetComponent<RectTransform>();
-            pRt.anchorMin = pRt.anchorMax = new Vector2(0f, 0.5f);
-            pRt.pivot = new Vector2(0f, 0.5f);
-            pRt.anchoredPosition = new Vector2(18f, 0f);
-            pRt.sizeDelta = new Vector2(88f, 88f);
+            // Glowing Cyan Accent Strip along top edge
+            var topStrip = CreateUiObject("TopNeonLine", rt);
+            var tsRt = topStrip.GetComponent<RectTransform>();
+            tsRt.anchorMin = new Vector2(0f, 1f); tsRt.anchorMax = new Vector2(1f, 1f);
+            tsRt.offsetMin = new Vector2(6f, -9f); tsRt.offsetMax = new Vector2(-6f, -6f);
+            var tsImg = topStrip.AddComponent<Image>();
+            tsImg.sprite = _whiteSpr;
+            tsImg.color = new Color(0.18f, 0.96f, 1f, 0.92f);
+            tsImg.raycastTarget = false;
+
+            // Expressive 3D-Chibi Portrait Frame (Left)
+            var pFrame = CreateUiObject("PortraitFrame", rt);
+            var pfRt = pFrame.GetComponent<RectTransform>();
+            pfRt.anchorMin = pfRt.anchorMax = new Vector2(0f, 0.5f);
+            pfRt.pivot = new Vector2(0f, 0.5f);
+            pfRt.anchoredPosition = new Vector2(20f, 0f);
+            pfRt.sizeDelta = new Vector2(134f, 134f);
+            var pfImg = pFrame.AddComponent<Image>();
+            pfImg.sprite = _whiteSpr;
+            pfImg.color = new Color(0.16f, 0.94f, 1f, 0.85f);
+            pfImg.raycastTarget = false;
+
+            var pBg = CreateUiObject("PortraitBg", pfRt);
+            var pbRt = pBg.GetComponent<RectTransform>();
+            pbRt.anchorMin = Vector2.zero; pbRt.anchorMax = Vector2.one;
+            pbRt.offsetMin = new Vector2(3f, 3f); pbRt.offsetMax = new Vector2(-3f, -3f);
+            var pbImg = pBg.AddComponent<Image>();
+            pbImg.sprite = _whiteSpr;
+            pbImg.color = new Color(0.09f, 0.06f, 0.22f, 0.98f);
+            pbImg.raycastTarget = false;
+
+            var portGo = CreateUiObject("DialoguePortrait", pbRt);
+            StretchFull(portGo);
             _dialoguePortraitImg = portGo.AddComponent<RawImage>();
             _dialoguePortraitImg.raycastTarget = false;
 
-            _dialogueSpeakerTxt = CreateOutlinedText(rt, "Speaker", "◆ 평범한 방과 후", 18, TextAnchor.MiddleLeft, new Color(0.45f, 0.98f, 1f));
-            _dialogueSpeakerTxt.fontStyle = FontStyle.Bold;
-            _dialogueSpeakerTxt.rectTransform.anchorMin = new Vector2(0.15f, 0.62f);
-            _dialogueSpeakerTxt.rectTransform.anchorMax = new Vector2(0.96f, 0.92f);
-            _dialogueSpeakerTxt.rectTransform.offsetMin = _dialogueSpeakerTxt.rectTransform.offsetMax = Vector2.zero;
+            // Step Tag Pill (e.g. "01 · 순찰 시작")
+            var pill = CreateUiObject("StepPill", rt);
+            var pillRt = pill.GetComponent<RectTransform>();
+            pillRt.anchorMin = pillRt.anchorMax = new Vector2(0f, 1f);
+            pillRt.pivot = new Vector2(0f, 1f);
+            pillRt.anchoredPosition = new Vector2(174f, -18f);
+            pillRt.sizeDelta = new Vector2(210f, 28f);
+            var pillImg = pill.AddComponent<Image>();
+            pillImg.sprite = _whiteSpr;
+            pillImg.color = new Color(1.0f, 0.22f, 0.68f, 0.88f);
+            pillImg.raycastTarget = false;
 
-            _dialogueBodyTxt = CreateOutlinedText(rt, "Body", "", 19, TextAnchor.UpperLeft, new Color(0.96f, 0.97f, 1f));
-            _dialogueBodyTxt.lineSpacing = 1.25f;
-            _dialogueBodyTxt.rectTransform.anchorMin = new Vector2(0.15f, 0.12f);
-            _dialogueBodyTxt.rectTransform.anchorMax = new Vector2(0.96f, 0.62f);
-            _dialogueBodyTxt.rectTransform.offsetMin = _dialogueBodyTxt.rectTransform.offsetMax = Vector2.zero;
+            _dialogueStepTagTxt = CreateOutlinedText(pillRt, "StepTagTxt", "01 · 순찰 시작", 15, TextAnchor.MiddleCenter, Color.white);
+            _dialogueStepTagTxt.fontStyle = FontStyle.Bold;
+            StretchFull(_dialogueStepTagTxt.gameObject);
+
+            // Speaker Name right beside the Step Pill
+            _dialogueSpeakerTxt = CreateOutlinedText(rt, "Speaker", "유나", 20, TextAnchor.MiddleLeft, new Color(0.42f, 0.98f, 1f));
+            _dialogueSpeakerTxt.fontStyle = FontStyle.Bold;
+            _dialogueSpeakerTxt.rectTransform.anchorMin = new Vector2(0f, 1f);
+            _dialogueSpeakerTxt.rectTransform.anchorMax = new Vector2(1f, 1f);
+            _dialogueSpeakerTxt.rectTransform.pivot = new Vector2(0f, 1f);
+            _dialogueSpeakerTxt.rectTransform.anchoredPosition = new Vector2(400f, -18f);
+            _dialogueSpeakerTxt.rectTransform.sizeDelta = new Vector2(-430f, 28f);
+
+            // Main VN Dialogue Line
+            _dialogueBodyTxt = CreateOutlinedText(rt, "Body", "", 24, TextAnchor.UpperLeft, new Color(0.98f, 0.98f, 1f));
+            _dialogueBodyTxt.lineSpacing = 1.32f;
+            _dialogueBodyTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _dialogueBodyTxt.rectTransform.anchorMin = new Vector2(0f, 0f);
+            _dialogueBodyTxt.rectTransform.anchorMax = new Vector2(1f, 1f);
+            _dialogueBodyTxt.rectTransform.offsetMin = new Vector2(176f, 38f);
+            _dialogueBodyTxt.rectTransform.offsetMax = new Vector2(-28f, -56f);
+
+            // Blinking Next Indicator (Bottom-Right inside VN Box)
+            _dialogueNextHintTxt = CreateOutlinedText(rt, "NextHint", "▼  [SPACE / 클릭] 계속", 15, TextAnchor.MiddleRight, new Color(0.45f, 0.98f, 1f));
+            _dialogueNextHintTxt.fontStyle = FontStyle.Bold;
+            _dialogueNextHintTxt.rectTransform.anchorMin = new Vector2(0.55f, 0f);
+            _dialogueNextHintTxt.rectTransform.anchorMax = new Vector2(1f, 0f);
+            _dialogueNextHintTxt.rectTransform.pivot = new Vector2(1f, 0f);
+            _dialogueNextHintTxt.rectTransform.anchoredPosition = new Vector2(-24f, 12f);
+            _dialogueNextHintTxt.rectTransform.sizeDelta = new Vector2(0f, 26f);
+
+            go.SetActive(false);
+        }
+
+        private void BuildPrologueSkipCornerButton(RectTransform parent)
+        {
+            var go = CreateUiObject("PrologueSkipBtn", parent);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = rt.anchorMax = new Vector2(1f, 1f);
+            rt.pivot = new Vector2(1f, 1f);
+            rt.anchoredPosition = new Vector2(-164f, -16f);
+            rt.sizeDelta = new Vector2(174f, 38f);
+
+            var bg = go.AddComponent<Image>();
+            bg.sprite = _whiteSpr;
+            bg.color = new Color(0.10f, 0.05f, 0.22f, 0.90f);
+
+            var outline = go.AddComponent<Outline>();
+            outline.effectColor = new Color(1.0f, 0.34f, 0.78f, 0.90f);
+            outline.effectDistance = new Vector2(2f, -2f);
+
+            var btn = go.AddComponent<Button>();
+            btn.targetGraphic = bg;
+            btn.onClick.AddListener(() =>
+            {
+                if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayAnchorLatch();
+                _onPrologueSkipClicked?.Invoke();
+            });
+
+            var lbl = CreateOutlinedText(rt, "Label", "SKIP PROLOGUE ▶▶", 14, TextAnchor.MiddleCenter, new Color(1.0f, 0.86f, 0.42f));
+            lbl.fontStyle = FontStyle.Bold;
+            StretchFull(lbl.gameObject);
+
+            _prologueSkipBtnObj = go;
+            go.SetActive(false);
+        }
+
+        private void BuildStageTitleCardOverlay(RectTransform parent)
+        {
+            var go = CreateUiObject("StageTitleCardOverlay", parent);
+            StretchFull(go);
+            _stageCardGroup = go.AddComponent<CanvasGroup>();
+            _stageCardGroup.alpha = 0f;
+            _stageCardGroup.blocksRaycasts = false;
+            _stageCardGroup.interactable = false;
+
+            var bg = go.AddComponent<Image>();
+            bg.sprite = _whiteSpr;
+            bg.color = new Color(0.025f, 0.015f, 0.075f, 0.97f);
+
+            // Top & Bottom Cyber Neon Accent Bars
+            var topBar = CreateUiObject("TopAccent", go.GetComponent<RectTransform>());
+            var tRt = topBar.GetComponent<RectTransform>();
+            tRt.anchorMin = new Vector2(0.18f, 0.5f); tRt.anchorMax = new Vector2(0.82f, 0.5f);
+            tRt.anchoredPosition = new Vector2(0f, 168f); tRt.sizeDelta = new Vector2(0f, 3f);
+            var tImg = topBar.AddComponent<Image>();
+            tImg.sprite = _whiteSpr;
+            tImg.color = new Color(0.14f, 0.96f, 1f, 0.92f);
+
+            var botBar = CreateUiObject("BotAccent", go.GetComponent<RectTransform>());
+            var bRt = botBar.GetComponent<RectTransform>();
+            bRt.anchorMin = new Vector2(0.18f, 0.5f); bRt.anchorMax = new Vector2(0.82f, 0.5f);
+            bRt.anchoredPosition = new Vector2(0f, -158f); bRt.sizeDelta = new Vector2(0f, 3f);
+            var bImg = botBar.AddComponent<Image>();
+            bImg.sprite = _whiteSpr;
+            bImg.color = new Color(1.0f, 0.24f, 0.72f, 0.92f);
+
+            // Pixel STITCH THE SKY Logo centered above Stage 01
+            var logoGo = CreateUiObject("CardLogo", go.GetComponent<RectTransform>());
+            var lRt = logoGo.GetComponent<RectTransform>();
+            lRt.anchorMin = lRt.anchorMax = new Vector2(0.5f, 0.5f);
+            lRt.anchoredPosition = new Vector2(0f, 68f);
+            lRt.sizeDelta = new Vector2(640f, 200f);
+            _stageCardLogoImg = logoGo.AddComponent<Image>();
+            _stageCardLogoImg.sprite = _logoSpr;
+            _stageCardLogoImg.preserveAspect = true;
+            _stageCardLogoImg.raycastTarget = false;
+
+            // Main Stage Label ("STAGE 01")
+            _stageCardMainTxt = CreateOutlinedText(go.GetComponent<RectTransform>(), "StageMain", "STAGE 01", 56, TextAnchor.MiddleCenter, new Color(1.0f, 0.92f, 0.44f));
+            _stageCardMainTxt.fontStyle = FontStyle.Bold;
+            _stageCardMainTxt.rectTransform.anchorMin = _stageCardMainTxt.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            _stageCardMainTxt.rectTransform.anchoredPosition = new Vector2(0f, -54f);
+            _stageCardMainTxt.rectTransform.sizeDelta = new Vector2(880f, 76f);
+
+            // Subtitle ("NEON NIGHT PATROL · 밤도시 순찰 시작")
+            _stageCardSubTxt = CreateOutlinedText(go.GetComponent<RectTransform>(), "StageSub", "NEON NIGHT PATROL · 밤도시 순찰 시작", 22, TextAnchor.MiddleCenter, new Color(0.52f, 0.96f, 1f));
+            _stageCardSubTxt.rectTransform.anchorMin = _stageCardSubTxt.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            _stageCardSubTxt.rectTransform.anchoredPosition = new Vector2(0f, -112f);
+            _stageCardSubTxt.rectTransform.sizeDelta = new Vector2(900f, 44f);
 
             go.SetActive(false);
         }

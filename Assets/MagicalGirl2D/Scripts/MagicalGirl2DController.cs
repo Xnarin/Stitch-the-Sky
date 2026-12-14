@@ -266,10 +266,14 @@ namespace MagicalGirl2D
         private MagicalGirl2DHud _hud;
 
         public bool IsInputLocked { get => _inputLocked; set => _inputLocked = value; }
+        public bool IsPrologueProtected { get; set; }
 
         public event System.Action<Vector3, float, int> OnUltimateStrikeWorld; // (origin, radius, damage) for Boss hook!
         public event System.Action OnPlayerDefeated; // Hooked by Stage1Director for Game Over / Retry modal!
-        public event System.Action<bool> OnTransformedChanged; // Hooked by Stage1Director for Prologue -> Chapter 1!
+        public event System.Action<bool> OnTransformedChanged; // Hooked by Prologue / Stage1Director!
+        public event System.Action OnPlayerDashed;
+        public event System.Action OnPlayerPuppetThrown;
+        public event System.Action OnPlayerWireUsed;
         public bool HasDoubleJumped => _hasDoubleJumped;
         public int AirJumpsRemaining => _airJumpsRemaining;
 
@@ -1225,6 +1229,7 @@ namespace MagicalGirl2D
 
             puppet.LaunchAsThrownPuppet(throwDir, puppetThrowSpeed, puppetCrashDamage, puppetCrashAoeRadius, HandlePuppetCrash);
             if (_wireRenderer != null) _wireRenderer.BeginPuppetThrow(_facingRight, puppet, throwDir, 0.42f);
+            OnPlayerPuppetThrown?.Invoke();
 
             if (_audio != null) _audio.PlayPuppetThrow();
             if (_vfx != null)
@@ -1543,6 +1548,7 @@ namespace MagicalGirl2D
 
             _anim.SetTrigger(HashWireShoot);
             if (_audio != null) _audio.PlayWireShoot();
+            OnPlayerWireUsed?.Invoke();
             if (_wireRenderer != null)
             {
                 _wireRenderer.AttachWorldAnchor(anchor.AnchorWorldPos, "right_index", isZip: false, shootDuration: wireShootLockTime);
@@ -1994,6 +2000,7 @@ namespace MagicalGirl2D
             _anim.SetTrigger(HashDash);
             SetPortraitMood(_isTransformed ? "SparkleStar" : "Angry", dashDuration + 0.15f);
             if (_audio != null) _audio.PlayDash();
+            OnPlayerDashed?.Invoke();
             if (_vfx != null) _vfx.SpawnDustPuff(transform.position + Vector3.up * 0.22f, 4, 2.8f);
             TriggerCameraPunch(-dashDir, -0.35f, 0.16f);
             if (_actionTrails != null) _actionTrails.PulseRibbon(dashDuration + 0.18f, new Color(0.95f, 0.50f, 1.0f, 1f));
@@ -2060,6 +2067,15 @@ namespace MagicalGirl2D
         public bool TakeDamage(int amount, float knockbackDirX, Vector3 hitPos)
         {
             if (_invincibilityTimer > 0f || _currentHp <= 0 || _isTransformingAnim) return false;
+
+            if (IsPrologueProtected)
+            {
+                _invincibilityTimer = 0.55f;
+                if (_vfx != null) _vfx.SpawnHitSparks(hitPos, new Vector2(knockbackDirX, 0.25f), false, false);
+                ShowStatus("★ 연습 모드! [C / Shift] 대시로 피해 보자!");
+                SetPortraitMood("Surprised", 0.55f);
+                return false;
+            }
 
             _currentHp = Mathf.Max(0, _currentHp - Mathf.Max(1, amount));
             _damageVignetteAlpha = 0.62f;
@@ -3184,6 +3200,34 @@ namespace MagicalGirl2D
         {
             _statusMessage = msg;
             _statusTimer = 2.4f;
+        }
+
+        public Texture2D GetStoryPortrait(string mood)
+        {
+            string m = string.IsNullOrEmpty(mood) ? "Default" : mood;
+            if (!_isTransformed)
+            {
+                return m switch
+                {
+                    "SmileHappy" => portraitBeforeHappy ?? portraitBeforeDefault,
+                    "Angry" => portraitBeforeAngry ?? portraitBeforeDefault,
+                    "Surprised" => portraitBeforeSurprised ?? portraitBeforeDefault,
+                    "Sad" => portraitBeforeSad ?? portraitBeforeDefault,
+                    "SparkleStar" => portraitBeforeSparkle ?? portraitBeforeDefault,
+                    "WinkLeft" => portraitBeforeWink ?? portraitBeforeDefault,
+                    _ => portraitBeforeDefault
+                };
+            }
+            return m switch
+            {
+                "SmileHappy" => portraitAfterHappy ?? portraitAfterDefault,
+                "Angry" => portraitAfterAngry ?? portraitAfterDefault,
+                "Surprised" => portraitAfterSurprised ?? portraitAfterDefault,
+                "Sad" => portraitAfterSad ?? portraitAfterDefault,
+                "SparkleStar" => portraitAfterSparkle ?? portraitAfterDefault,
+                "WinkLeft" => portraitAfterWink ?? portraitAfterDefault,
+                _ => portraitAfterDefault
+            };
         }
 
         private Texture2D GetActivePortraitTexture()

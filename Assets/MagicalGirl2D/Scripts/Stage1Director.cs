@@ -30,15 +30,29 @@ namespace MagicalGirl2D
             StageFailed = 6
         }
 
+        public enum PrologueStep
+        {
+            None = 0,
+            Step01_MoveJump = 1,
+            Step02_Transform = 2,
+            Step03_WireMove = 3,
+            Step04A_Combat = 4,
+            Step04B_CaptureThrow = 5,
+            Step05_Dodge = 6,
+            Step06_Departure = 7
+        }
+
         [Header("Stage 1 Layout Coordinates")]
         public Vector3 stageStartPos = new Vector3(-19.0f, 3.05f, 0f);
-        public Vector3 prologueRiftPos = new Vector3(-5.5f, 1.55f, 0f);
+        public Vector3 prologueStartPos = new Vector3(-168.0f, 0.85f, 0f);
+        public Vector3 prologueCheckpointPos = new Vector3(-141.5f, 3.35f, 0f);
         public float zone1BarrierX = 30.8f;
         public float bossTriggerX = 106.5f;
         public float bossEntranceBarrierX = 104.2f;
         public Vector3 bossSpawnPos = new Vector3(128.0f, 9.0f, 0f);
 
         private StagePhase _phase = StagePhase.Title;
+        private PrologueStep _prologueStep = PrologueStep.None;
         private MagicalGirl2DController _player;
         private MagicalGirl2DCamera _cam;
         private MagicalGirl2DHud _hud;
@@ -47,8 +61,12 @@ namespace MagicalGirl2D
 
         private GameObject _zone1BarrierObj;
         private GameObject _bossEntranceBarrierObj;
-        private GameObject _prologueRiftObj;
-        private bool _prologueRiftReached;
+        private GameObject _prologueGapBarrierObj;
+        private GameObject _prologueBeaconObj;
+        private WireDummyTarget _prologueCombatDummy;
+        private WireDummyTarget _prologueCaptureDummy;
+        private float _prologueDodgeShotTimer;
+        private bool _prologueStepBusy;
         private bool _chapter4Announced;
 
         private readonly List<WireDummyTarget> _wave1Enemies = new List<WireDummyTarget>();
@@ -60,6 +78,7 @@ namespace MagicalGirl2D
         private bool _initialized;
 
         public StagePhase CurrentPhase => _phase;
+        public PrologueStep CurrentPrologueStep => _prologueStep;
         public NightmareBoss BossRef => _boss;
 
         private void Awake()
@@ -74,6 +93,8 @@ namespace MagicalGirl2D
             {
                 _player.OnPlayerDefeated -= HandlePlayerDefeated;
                 _player.OnTransformedChanged -= HandlePlayerTransformedChanged;
+                _player.OnPlayerPuppetThrown -= HandleProloguePuppetThrown;
+                _player.OnPlayerDashed -= HandleProloguePlayerDashed;
             }
             if (_boss != null) _boss.OnBossDefeated -= HandleBossDefeated;
         }
@@ -99,6 +120,10 @@ namespace MagicalGirl2D
                 _player.OnPlayerDefeated += HandlePlayerDefeated;
                 _player.OnTransformedChanged -= HandlePlayerTransformedChanged;
                 _player.OnTransformedChanged += HandlePlayerTransformedChanged;
+                _player.OnPlayerPuppetThrown -= HandleProloguePuppetThrown;
+                _player.OnPlayerPuppetThrown += HandleProloguePuppetThrown;
+                _player.OnPlayerDashed -= HandleProloguePlayerDashed;
+                _player.OnPlayerDashed += HandleProloguePlayerDashed;
             }
             if (_hud != null)
             {
@@ -108,10 +133,23 @@ namespace MagicalGirl2D
             _zone1BarrierObj = CreateStageBarrier("Stage1_Zone1GateBarrier", zone1BarrierX, 5.5f, new Color(1.0f, 0.36f, 0.82f));
             _bossEntranceBarrierObj = CreateStageBarrier("Stage1_BossArenaBarrier", bossEntranceBarrierX, 8.5f, new Color(1.0f, 0.20f, 0.36f));
             _bossEntranceBarrierObj.SetActive(false);
-            _prologueRiftObj = CreatePrologueAwakeningRift(prologueRiftPos);
-            _prologueRiftObj.SetActive(false);
 
-            // Categorize scene enemies cleanly Left -> Right!
+            // Dedicated Prologue Map barriers & beacon (X = -176 .. -66, completely separate from Stage 1!)
+            _prologueGapBarrierObj = CreateStageBarrier("Prologue_TransformGapBarrier", -128.2f, 5.5f, new Color(0.18f, 0.96f, 1.0f));
+            _prologueGapBarrierObj.SetActive(false);
+            _prologueBeaconObj = CreatePrologueAwakeningRift(prologueCheckpointPos);
+            _prologueBeaconObj.SetActive(false);
+
+            // Find dedicated Prologue practice dummies (inactive by default)
+            var allDummiesInc = FindObjectsByType<WireDummyTarget>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            foreach (var d in allDummiesInc)
+            {
+                if (d == null) continue;
+                if (d.name == "Prologue_CombatDummy_01") { _prologueCombatDummy = d; d.gameObject.SetActive(false); }
+                else if (d.name == "Prologue_CaptureDummy_02") { _prologueCaptureDummy = d; d.gameObject.SetActive(false); }
+            }
+
+            // Categorize Stage 1 scene enemies cleanly Left -> Right (excluding isolated Prologue zone X < -60!)
             var allDummies = FindObjectsByType<WireDummyTarget>(FindObjectsSortMode.None);
             var zone1Light = new List<WireDummyTarget>();
             var zone1Heavy = new List<WireDummyTarget>();
@@ -119,6 +157,7 @@ namespace MagicalGirl2D
             foreach (var d in allDummies)
             {
                 if (d == null || d.GetComponent<NightmareBoss>() != null) continue;
+                if (d.transform.position.x < -60f) continue;
                 if (d.transform.position.x > 32f) _gauntletEnemies.Add(d);
                 else
                 {
@@ -183,14 +222,20 @@ namespace MagicalGirl2D
             StopAllCoroutines();
             Time.timeScale = 1f;
             _phase = StagePhase.Title;
+            _prologueStep = PrologueStep.None;
+            _prologueStepBusy = false;
             if (_player != null)
             {
+                _player.IsPrologueProtected = false;
                 _player.ResetForStageRetry(stageStartPos);
                 _player.SetTransformedImmediate(true);
                 _player.IsInputLocked = true;
             }
             if (_boss != null) _boss.DeactivateAndReset();
-            if (_prologueRiftObj != null) _prologueRiftObj.SetActive(false);
+            if (_prologueBeaconObj != null) _prologueBeaconObj.SetActive(false);
+            if (_prologueGapBarrierObj != null) _prologueGapBarrierObj.SetActive(false);
+            if (_prologueCombatDummy != null) _prologueCombatDummy.gameObject.SetActive(false);
+            if (_prologueCaptureDummy != null) _prologueCaptureDummy.gameObject.SetActive(false);
             if (_cam != null)
             {
                 _cam.SetBounds(-21.5f, 28.0f, 1.65f, 11.4f);
@@ -206,6 +251,9 @@ namespace MagicalGirl2D
             if (_hud != null)
             {
                 _hud.SetPaused(false);
+                _hud.SetPrologueMode(false);
+                _hud.StopVnSequence();
+                _hud.HideStageTitleCard();
                 _hud.HideResultScreen();
                 _hud.HideDialogueBanner();
                 _hud.SetVictoryBanner(false);
@@ -216,15 +264,18 @@ namespace MagicalGirl2D
         }
 
         /// <summary>
-        /// PROLOGUE ("평범한 방과 후"):
-        /// Starts as Normal Student (변신전) in Golden Sunset!
-        /// Learn Move [A/D] & Jump / Double Jump [SPACE x2] -> Reach Starlight Rift -> Press [T] for First Transformation!
+        /// STANDALONE PROLOGUE MAP (X = -176 .. -66, BEFORE Stage 01!):
+        /// MapleStory / LaTale-style Visual Novel Cutscene + Lighthearted 01~06 Warmup -> "— STITCH THE SKY — Stage 01"!
         /// </summary>
         public void BeginProloguePhase()
         {
+            StopAllCoroutines();
+            Time.timeScale = 1f;
             _stageElapsedSec = 0f;
             _phase = StagePhase.Prologue;
-            _prologueRiftReached = false;
+            _prologueStep = PrologueStep.Step01_MoveJump;
+            _prologueStepBusy = false;
+            _prologueDodgeShotTimer = 0f;
             _chapter4Announced = false;
 
             if (SkylineAbyssHazard.Instance != null) SkylineAbyssHazard.Instance.ResetStats();
@@ -234,19 +285,28 @@ namespace MagicalGirl2D
 
             if (_player != null)
             {
-                _player.ResetForStageRetry(stageStartPos);
-                _player.SetTransformedImmediate(false); // Normal Student (변신전) for Prologue!
-                _player.IsInputLocked = false;
+                _player.IsPrologueProtected = true;
+                _player.ResetForStageRetry(prologueStartPos);
+                _player.SetTransformedImmediate(false); // Normal Student (변신전) for 01. 순찰 시작!
+                _player.IsInputLocked = true; // Locked gently while VN cutscene opens!
+                _player.RefreshCachedSceneRefs();
             }
             if (_cam != null)
             {
-                _cam.SetBounds(-21.5f, 28.0f, 1.65f, 11.4f);
+                _cam.SetBounds(-171.0f, -72.0f, 1.65f, 11.4f);
                 _cam.ApplyAtmosphere(MagicalGirl2DCamera.TimeOfDay.GoldenSunset);
             }
             if (_bgm != null) _bgm.SetBossTrack(false);
             if (_zone1BarrierObj != null) _zone1BarrierObj.SetActive(true);
             if (_bossEntranceBarrierObj != null) _bossEntranceBarrierObj.SetActive(false);
-            if (_prologueRiftObj != null) _prologueRiftObj.SetActive(true);
+            if (_prologueGapBarrierObj != null) _prologueGapBarrierObj.SetActive(true);
+            if (_prologueBeaconObj != null)
+            {
+                _prologueBeaconObj.transform.position = prologueCheckpointPos;
+                _prologueBeaconObj.SetActive(true);
+            }
+            if (_prologueCombatDummy != null) _prologueCombatDummy.gameObject.SetActive(false);
+            if (_prologueCaptureDummy != null) _prologueCaptureDummy.gameObject.SetActive(false);
 
             SetEnemyGroupState(_wave1Enemies, active: false, allowRespawn: false);
             SetEnemyGroupState(_wave2Enemies, active: false, allowRespawn: false);
@@ -254,27 +314,251 @@ namespace MagicalGirl2D
 
             if (_hud != null)
             {
+                _hud.SetPaused(false);
                 _hud.HideTitleScreen();
                 _hud.HideResultScreen();
+                _hud.HideStageTitleCard();
                 _hud.SetVictoryBanner(false);
                 _hud.SetDefeatOverlay(0f, false);
-                _hud.SetMinimapContext("PROLOGUE", showRift: true, riftWorldX: prologueRiftPos.x);
-                _hud.SetNavigationArrow(+1, "빛나는 균열로 ▶▶", new Color(1f, 0.88f, 0.34f));
-                _hud.SetObjective("PROLOGUE · 평범한 방과 후", "[A/D] 이동 · [SPACE ×2] 더블점프로 오른쪽 빛나는 균열에 다가가세요!", new Color(1f, 0.82f, 0.44f));
-                _hud.ShowDialogueBanner(
-                    "◆ PROLOGUE · 평범한 방과 후",
-                    "\"노을 진 방과 후 골목... 어? 저 앞 하늘에 빛나는 균열이 열렸어!\"\n[A/D] 이동 · [SPACE ×2] 더블점프로 오른쪽 균열에 다가가 보자!"
-                );
+                _hud.SetPrologueMode(true, SkipPrologueToStage1);
+                _hud.SetNavigationArrow(0, "");
+                _hud.SetObjective("01 · 순찰 시작", "프롤로그 시작 — [SPACE / 클릭]으로 대화 진행", new Color(1f, 0.84f, 0.44f));
+
+                _hud.PlayVnSequence(new[]
+                {
+                    new MagicalGirl2DHud.VnLine("01 · 순찰 시작", "유나", "「오늘도 별일 없으면 좋겠는데~」", "Default"),
+                    new MagicalGirl2DHud.VnLine("01 · 순찰 시작", "유나", "「일단 가볍게 몸부터 풀어 볼까?」", "SmileHappy"),
+                }, () =>
+                {
+                    if (_phase != StagePhase.Prologue) return;
+                    _hud.SetObjective("01 · 순찰 시작", "[A / D] 이동 · [SPACE ×2] 점프/더블점프로 오른쪽 옥상 전망대로!", new Color(1f, 0.84f, 0.44f));
+                    _hud.SetNavigationArrow(+1, "전망대로 ▶▶", new Color(1f, 0.86f, 0.34f));
+                });
             }
+        }
+
+        public void SkipPrologueToStage1()
+        {
+            if (_phase != StagePhase.Prologue) return;
+            StopAllCoroutines();
+            if (_hud != null)
+            {
+                _hud.StopVnSequence();
+                _hud.SetPrologueMode(false);
+                _hud.SetNavigationArrow(0, "");
+            }
+            PlayStage01TitleCardAndStart();
+        }
+
+        private void StartPrologueStep02_Transform()
+        {
+            _prologueStep = PrologueStep.Step02_Transform;
+            if (_prologueBeaconObj != null) _prologueBeaconObj.SetActive(false);
+            if (_hud == null) return;
+            _hud.SetNavigationArrow(0, "");
+            _hud.PlayVnSequence(new[]
+            {
+                new MagicalGirl2DHud.VnLine("02 · 변신", "유나", "「이쯤이면 아무도 안 보겠지?」", "Surprised"),
+                new MagicalGirl2DHud.VnLine("02 · 변신", "유나", "「좋아, 슬슬 변신해 보자!」", "WinkLeft"),
+            }, () =>
+            {
+                if (_phase != StagePhase.Prologue) return;
+                _hud.SetObjective("02 · 변신", "[T] — 마법소녀로 변신하기!", new Color(1f, 0.44f, 0.90f));
+            });
         }
 
         private void HandlePlayerTransformedChanged(bool transformedNow)
         {
-            if (_phase == StagePhase.Prologue && transformedNow)
+            if (_phase == StagePhase.Prologue && _prologueStep == PrologueStep.Step02_Transform && transformedNow && !_prologueStepBusy)
             {
-                if (_prologueRiftObj != null) _prologueRiftObj.SetActive(false);
-                if (_cam != null) _cam.ApplyAtmosphere(MagicalGirl2DCamera.TimeOfDay.MagicalNight);
-                if (_hud != null) _hud.HideDialogueBanner();
+                StartCoroutine(AdvanceToStep03WireRoutine());
+            }
+        }
+
+        private IEnumerator AdvanceToStep03WireRoutine()
+        {
+            _prologueStepBusy = true;
+            if (_cam != null) _cam.ApplyAtmosphere(MagicalGirl2DCamera.TimeOfDay.MagicalNight);
+            if (_prologueGapBarrierObj != null)
+            {
+                if (MagicalGirl2DVfx.Instance != null)
+                    MagicalGirl2DVfx.Instance.SpawnShockwaveRing(new Vector3(-128.2f, 4.0f, 0f), new Color(0.24f, 0.96f, 1f, 1f), 3.6f, 0.35f);
+                _prologueGapBarrierObj.SetActive(false);
+            }
+            yield return new WaitForSeconds(0.45f);
+            _prologueStepBusy = false;
+            if (_phase != StagePhase.Prologue) yield break;
+
+            _prologueStep = PrologueStep.Step03_WireMove;
+            if (_hud != null)
+            {
+                _hud.PlayVnSequence(new[]
+                {
+                    new MagicalGirl2DHud.VnLine("03 · 와이어 이동", "마법소녀 유나", "「걸어가기엔 좀 멀잖아?」", "Default"),
+                    new MagicalGirl2DHud.VnLine("03 · 와이어 이동", "마법소녀 유나", "「실을 연결해서 건너가 보자.」", "WinkLeft"),
+                }, () =>
+                {
+                    if (_phase != StagePhase.Prologue) return;
+                    _hud.SetObjective("03 · 와이어 이동", "[Q] — 와이어 짚 & 스윙으로 건너편 네온 옥상으로!", new Color(0.28f, 0.96f, 1f));
+                    _hud.SetNavigationArrow(+1, "와이어로 건너기 ▶▶", new Color(0.28f, 0.96f, 1f));
+                });
+            }
+        }
+
+        private void StartPrologueStep04A_Combat()
+        {
+            _prologueStep = PrologueStep.Step04A_Combat;
+            if (_hud == null) return;
+            _hud.SetNavigationArrow(0, "");
+            _hud.PlayVnSequence(new[]
+            {
+                new MagicalGirl2DHud.VnLine("04 · 기본 전투", "마법소녀 유나", "「어라, 벌써 나왔네.」", "Surprised"),
+                new MagicalGirl2DHud.VnLine("04 · 기본 전투", "마법소녀 유나", "「가볍게 상대해 볼까?」", "SparkleStar"),
+            }, () =>
+            {
+                if (_phase != StagePhase.Prologue) return;
+                if (_prologueCombatDummy != null)
+                {
+                    _prologueCombatDummy.transform.position = new Vector3(-94.0f, 4.3f, 0f);
+                    _prologueCombatDummy.gameObject.SetActive(true);
+                    _prologueCombatDummy.ConfigureDummy(WireDummyTarget.WeightClass.Light, aerial: true, Vector2.zero,
+                        hp: 4, patrolAmp: new Vector2(0.8f, 0.3f), patrolSpd: 1.1f, enableAI: true, firstAttackDelay: 1.8f, respawn: false);
+                    if (MagicalGirl2DVfx.Instance != null)
+                        MagicalGirl2DVfx.Instance.SpawnShockwaveRing(_prologueCombatDummy.transform.position, new Color(1f, 0.36f, 0.84f, 1f), 2.4f, 0.32f);
+                    if (_player != null) _player.RefreshCachedSceneRefs();
+                }
+                _hud.SetObjective("04 · 기본 전투", "[J / 좌클릭] — 기본 공격 & 탄환 패링으로 상대하기!", new Color(1f, 0.48f, 0.88f));
+            });
+        }
+
+        private void StartPrologueStep04B_CaptureThrow()
+        {
+            _prologueStep = PrologueStep.Step04B_CaptureThrow;
+            EnemyAttackProjectile.ClearAll();
+            if (_hud == null) return;
+            _hud.PlayVnSequence(new[]
+            {
+                new MagicalGirl2DHud.VnLine("04 · 기본 전투", "마법소녀 유나", "「이번엔 실로 잡아서 던져 보자!」", "SmileHappy"),
+            }, () =>
+            {
+                if (_phase != StagePhase.Prologue) return;
+                if (_prologueCaptureDummy != null)
+                {
+                    _prologueCaptureDummy.transform.position = new Vector3(-90.0f, 4.3f, 0f);
+                    _prologueCaptureDummy.gameObject.SetActive(true);
+                    _prologueCaptureDummy.ConfigureDummy(WireDummyTarget.WeightClass.Light, aerial: true, Vector2.zero,
+                        hp: 4, patrolAmp: new Vector2(0.5f, 0.25f), patrolSpd: 0.9f, enableAI: false, firstAttackDelay: 9f, respawn: false);
+                    if (MagicalGirl2DVfx.Instance != null)
+                        MagicalGirl2DVfx.Instance.SpawnShockwaveRing(_prologueCaptureDummy.transform.position, new Color(0.28f, 0.96f, 1f, 1f), 2.4f, 0.32f);
+                    if (_player != null) _player.RefreshCachedSceneRefs();
+                }
+                _hud.SetObjective("04 · 기본 전투", "[U / 우클릭] — 포획 & 투척! (실로 붙잡고 한 번 더 눌러 던지기)", new Color(0.45f, 0.96f, 1f));
+            });
+        }
+
+        private void HandleProloguePuppetThrown()
+        {
+            if (_phase == StagePhase.Prologue && _prologueStep == PrologueStep.Step04B_CaptureThrow && !_prologueStepBusy)
+            {
+                StartCoroutine(AdvanceToStep05DodgeRoutine());
+            }
+        }
+
+        private IEnumerator AdvanceToStep05DodgeRoutine()
+        {
+            _prologueStepBusy = true;
+            if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayHealPotion();
+            yield return new WaitForSeconds(0.55f);
+            _prologueStepBusy = false;
+            if (_phase != StagePhase.Prologue) yield break;
+
+            if (_prologueCaptureDummy != null) _prologueCaptureDummy.gameObject.SetActive(false);
+            EnemyAttackProjectile.ClearAll();
+            _prologueStep = PrologueStep.Step05_Dodge;
+            _prologueDodgeShotTimer = 0.55f;
+
+            if (_hud != null)
+            {
+                _hud.PlayVnSequence(new[]
+                {
+                    new MagicalGirl2DHud.VnLine("05 · 회피", "마법소녀 유나", "「앗, 위험해!」", "Surprised"),
+                    new MagicalGirl2DHud.VnLine("05 · 회피", "마법소녀 유나", "「타이밍에 맞춰 피하면 되겠지?」", "SparkleStar"),
+                }, () =>
+                {
+                    if (_phase != StagePhase.Prologue) return;
+                    _hud.SetObjective("05 · 회피", "[C / Shift] — 날아오는 마력탄을 대시 & 회피!", new Color(1f, 0.84f, 0.32f));
+                    FireProloguePracticeOrb();
+                    _prologueDodgeShotTimer = 1.45f;
+                });
+            }
+        }
+
+        private void FireProloguePracticeOrb()
+        {
+            if (_player == null) return;
+            Vector3 target = _player.transform.position + Vector3.up * 0.65f;
+            float dir = (target.x < -82f) ? 1f : -1f;
+            Vector3 origin = new Vector3(Mathf.Clamp(target.x + dir * 7.5f, -104f, -72f), target.y + 0.15f, 0f);
+            Vector2 dirVec = ((Vector2)(target - origin)).normalized;
+            if (MagicalGirl2DVfx.Instance != null)
+                MagicalGirl2DVfx.Instance.SpawnShockwaveRing(origin, new Color(1f, 0.28f, 0.76f, 1f), 1.6f, 0.24f);
+            EnemyAttackProjectile.Spawn(origin, dirVec, speed: 6.4f, lifetime: 3.2f, hitRadius: 0.42f, dodgeRadius: 1.55f, maxRange: 17f);
+        }
+
+        private void HandleProloguePlayerDashed()
+        {
+            if (_phase == StagePhase.Prologue && _prologueStep == PrologueStep.Step05_Dodge && !_prologueStepBusy && (_hud == null || !_hud.IsVnActive))
+            {
+                StartCoroutine(AdvanceToStep06DepartureRoutine());
+            }
+        }
+
+        private IEnumerator AdvanceToStep06DepartureRoutine()
+        {
+            _prologueStepBusy = true;
+            EnemyAttackProjectile.ClearAll();
+            if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayHealPotion();
+            if (_player != null && MagicalGirl2DVfx.Instance != null)
+                MagicalGirl2DVfx.Instance.SpawnShockwaveRing(_player.transform.position + Vector3.up * 0.6f, new Color(0.28f, 0.96f, 1f, 1f), 3.4f, 0.32f);
+            yield return new WaitForSeconds(0.45f);
+            _prologueStepBusy = false;
+            if (_phase != StagePhase.Prologue) yield break;
+
+            _prologueStep = PrologueStep.Step06_Departure;
+            if (_hud != null)
+            {
+                _hud.PlayVnSequence(new[]
+                {
+                    new MagicalGirl2DHud.VnLine("06 · 순찰 출발", "마법소녀 유나", "「좋아, 몸풀기는 이 정도면 충분하고…」", "SmileHappy"),
+                    new MagicalGirl2DHud.VnLine("06 · 순찰 출발", "마법소녀 유나", "「오늘도 빨리 끝내고 집에 가자!」", "WinkLeft"),
+                }, PlayStage01TitleCardAndStart);
+            }
+            else
+            {
+                PlayStage01TitleCardAndStart();
+            }
+        }
+
+        private void PlayStage01TitleCardAndStart()
+        {
+            EnemyAttackProjectile.ClearAll();
+            if (_prologueBeaconObj != null) _prologueBeaconObj.SetActive(false);
+            if (_prologueGapBarrierObj != null) _prologueGapBarrierObj.SetActive(false);
+            if (_prologueCombatDummy != null) _prologueCombatDummy.gameObject.SetActive(false);
+            if (_prologueCaptureDummy != null) _prologueCaptureDummy.gameObject.SetActive(false);
+            if (_player != null) _player.IsInputLocked = true;
+
+            if (_hud != null)
+            {
+                _hud.SetPrologueMode(false);
+                _hud.SetNavigationArrow(0, "");
+                _hud.ShowStageTitleCard("STAGE 01", "NEON NIGHT PATROL · 밤도시 순찰 시작", 2.5f, () =>
+                {
+                    BeginStageFromWave1(fromPrologue: true);
+                });
+            }
+            else
+            {
                 BeginStageFromWave1(fromPrologue: true);
             }
         }
@@ -286,15 +570,22 @@ namespace MagicalGirl2D
 
         public void BeginStageFromWave1(bool fromPrologue)
         {
-            if (!fromPrologue) _stageElapsedSec = 0f;
+            _stageElapsedSec = 0f;
             _phase = StagePhase.Wave1;
+            _prologueStep = PrologueStep.None;
+            _prologueStepBusy = false;
             _chapter4Announced = false;
 
-            if (_prologueRiftObj != null) _prologueRiftObj.SetActive(false);
+            if (_prologueBeaconObj != null) _prologueBeaconObj.SetActive(false);
+            if (_prologueGapBarrierObj != null) _prologueGapBarrierObj.SetActive(false);
+            if (_prologueCombatDummy != null) _prologueCombatDummy.gameObject.SetActive(false);
+            if (_prologueCaptureDummy != null) _prologueCaptureDummy.gameObject.SetActive(false);
             if (_player != null)
             {
+                _player.IsPrologueProtected = false;
+                _player.ResetForStageRetry(stageStartPos);
+                _player.SetTransformedImmediate(true);
                 _player.IsInputLocked = false;
-                if (!_player.IsTransformed) _player.SetTransformedImmediate(true);
             }
             if (_cam != null)
             {
@@ -306,14 +597,21 @@ namespace MagicalGirl2D
             if (_boss != null) _boss.DeactivateAndReset();
             if (_hud != null)
             {
+                _hud.SetPaused(false);
+                _hud.SetPrologueMode(false);
+                _hud.StopVnSequence();
+                _hud.HideStageTitleCard();
                 _hud.HideTitleScreen();
                 _hud.HideResultScreen();
                 _hud.HideDialogueBanner();
                 _hud.SetVictoryBanner(false);
                 _hud.SetDefeatOverlay(0f, false);
                 _hud.SetNavigationArrow(0, "");
-                _hud.SetMinimapContext("CH.1 · 첫 변신");
-                _hud.TriggerCutIn("CHAPTER 1 · 첫 번째 변신", "기본 공격 [J/좌클릭] & 와이어 이동 [Q]으로 악몽 인형 격파!", _player != null ? _player.ActivePortraitTexture : null, new Color(0.18f, 0.96f, 1f), 1.25f);
+                _hud.SetMinimapContext("STAGE 01 · 도심");
+                if (!fromPrologue)
+                {
+                    _hud.TriggerCutIn("STAGE 01 · 도심 순찰", "밤거리에 나타난 악몽 인형들을 격파하라!", _player != null ? _player.ActivePortraitTexture : null, new Color(0.18f, 0.96f, 1f), 1.15f);
+                }
             }
             if (_bgm != null) _bgm.SetBossTrack(false);
             if (!fromPrologue && MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayTransform(true);
@@ -380,35 +678,69 @@ namespace MagicalGirl2D
 
             if (_phase == StagePhase.Prologue)
             {
-                if (_prologueRiftObj != null)
+                if (_prologueBeaconObj != null && _prologueBeaconObj.activeSelf)
                 {
-                    _prologueRiftObj.transform.Rotate(0f, 90f * Time.deltaTime, 45f * Time.deltaTime);
-                    float bob = Mathf.Sin(Time.time * 3.2f) * 0.16f;
-                    _prologueRiftObj.transform.position = prologueRiftPos + Vector3.up * bob;
+                    _prologueBeaconObj.transform.Rotate(0f, 95f * Time.deltaTime, 45f * Time.deltaTime);
+                    float bob = Mathf.Sin(Time.time * 3.2f) * 0.14f;
+                    _prologueBeaconObj.transform.position = prologueCheckpointPos + Vector3.up * bob;
                 }
-                if (_player != null)
+                if (_player == null || (_hud != null && (_hud.IsVnActive || _hud.IsStageTitleCardActive)) || _prologueStepBusy)
                 {
-                    float dist = Vector2.Distance(_player.transform.position + Vector3.up * 0.6f, prologueRiftPos);
-                    if (!_prologueRiftReached && (dist <= 2.4f || _player.transform.position.x >= prologueRiftPos.x - 1.5f))
-                    {
-                        _prologueRiftReached = true;
-                        if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayHealPotion();
-                        if (MagicalGirl2DVfx.Instance != null)
-                            MagicalGirl2DVfx.Instance.SpawnShockwaveRing(prologueRiftPos, new Color(1f, 0.38f, 0.88f, 1f), 3.6f, 0.36f);
-                        if (_hud != null)
+                    return;
+                }
+
+                // Soft safety net beneath the Prologue Wire Gap (0 damage, instant cozy rescue!)
+                if (_player.transform.position.y < -1.5f)
+                {
+                    Vector3 safePos = (_prologueStep >= PrologueStep.Step04A_Combat)
+                        ? new Vector3(-103.0f, 3.6f, 0f)
+                        : new Vector3(-130.5f, 3.6f, 0f);
+                    _player.transform.position = safePos;
+                    var rb = _player.GetComponent<Rigidbody2D>();
+                    if (rb != null) rb.linearVelocity = Vector2.zero;
+                    if (MagicalGirl2DVfx.Instance != null)
+                        MagicalGirl2DVfx.Instance.SpawnShockwaveRing(safePos, new Color(0.28f, 0.96f, 1f, 1f), 2.4f, 0.28f);
+                    return;
+                }
+
+                switch (_prologueStep)
+                {
+                    case PrologueStep.Step01_MoveJump:
+                        if (_player.transform.position.x >= -144.2f && _player.transform.position.y >= 2.0f)
                         {
-                            _hud.SetNavigationArrow(0, "");
-                            _hud.SetObjective("PROLOGUE · 첫 번째 변신!", "[T] 키를 눌러 마법소녀로 각성하세요!", new Color(1f, 0.42f, 0.90f));
-                            _hud.ShowDialogueBanner(
-                                "◆ PROLOGUE · 별빛의 공명",
-                                "\"이 빛... 내 손끝에서 마법의 실이 깨어나고 있어!!\"\n지금 [T] 키를 눌러 첫 번째 변신을 시작하세요!"
-                            );
+                            StartPrologueStep02_Transform();
                         }
-                    }
-                    else if (!_prologueRiftReached && _player.HasDoubleJumped && _hud != null)
-                    {
-                        _hud.SetObjective("PROLOGUE · 더블점프 성공!!", "잘했어요! 오른쪽 빛나는 균열까지 이동해 [T]로 변신하세요!", new Color(0.42f, 0.98f, 1f));
-                    }
+                        break;
+
+                    case PrologueStep.Step03_WireMove:
+                        if (_player.transform.position.x >= -107.2f && _player.transform.position.y >= 2.0f)
+                        {
+                            StartPrologueStep04A_Combat();
+                        }
+                        break;
+
+                    case PrologueStep.Step04A_Combat:
+                        if (_prologueCombatDummy == null || !_prologueCombatDummy.IsAlive)
+                        {
+                            StartPrologueStep04B_CaptureThrow();
+                        }
+                        break;
+
+                    case PrologueStep.Step04B_CaptureThrow:
+                        if (_prologueCaptureDummy == null || !_prologueCaptureDummy.IsAlive)
+                        {
+                            StartCoroutine(AdvanceToStep05DodgeRoutine());
+                        }
+                        break;
+
+                    case PrologueStep.Step05_Dodge:
+                        _prologueDodgeShotTimer -= Time.deltaTime;
+                        if (_prologueDodgeShotTimer <= 0f)
+                        {
+                            FireProloguePracticeOrb();
+                            _prologueDodgeShotTimer = 1.55f;
+                        }
+                        break;
                 }
                 return;
             }
@@ -444,14 +776,14 @@ namespace MagicalGirl2D
                         _chapter4Announced = true;
                         if (_hud != null)
                         {
-                            _hud.SetMinimapContext("CH.4 · 스카이브릿지");
-                            _hud.TriggerCutIn("CHAPTER 4 · 네온 스카이브릿지", "[W/S] 3레인 전투 & BACK 레인 봉인 코어 2개 파괴!", _player.ActivePortraitTexture, new Color(1f, 0.28f, 0.76f), 1.25f);
+                            _hud.SetMinimapContext("STAGE 01 · 스카이브릿지");
+                            _hud.TriggerCutIn("NEON SKYBRIDGE", "3레인 [W/S] 회피 & BACK 레인 봉인 코어 2개 파괴!", _player.ActivePortraitTexture, new Color(1f, 0.28f, 0.76f), 1.15f);
                         }
                     }
                     if (onLockedBridge && _hud != null)
                     {
                         _hud.SetObjective(
-                            $"CHAPTER 4 · 봉인 코어 {gimmick.RemainingCores}개 남음!",
+                            $"NEON SKYBRIDGE · 봉인 코어 {gimmick.RemainingCores}개 남음!",
                             "[W/S] 3레인 빔 회피! 뒤쪽(BACK) 레인의 봉인 코어 2개 파괴 시 관문 개방!",
                             new Color(1f, 0.44f, 0.90f, 1f));
                         _hud.SetNavigationArrow(0, "");
@@ -517,8 +849,8 @@ namespace MagicalGirl2D
             }
             if (_hud != null)
             {
-                _hud.SetMinimapContext("CH.2 · 밤의 골목");
-                _hud.TriggerCutIn("CHAPTER 2 · 밤의 골목", "경량 적 [U/우클릭] 포획 → 투척으로 중량 적 격파!", _player != null ? _player.ActivePortraitTexture : null, new Color(1f, 0.46f, 0.92f), 1.20f);
+                _hud.SetMinimapContext("STAGE 01 · WAVE 2");
+                _hud.TriggerCutIn("WAVE 2 · 밤의 골목 습격", "중량 악몽 인형 등장! 포획·투척과 콤보로 격파하라!", _player != null ? _player.ActivePortraitTexture : null, new Color(1f, 0.46f, 0.92f), 1.15f);
             }
             UpdatePhaseHud(CountAlive(_wave2Enemies));
         }
@@ -534,8 +866,8 @@ namespace MagicalGirl2D
                 MagicalGirl2DVfx.Instance.SpawnShockwaveRing(new Vector3(zone1BarrierX, 4.5f, 0f), new Color(0.45f, 0.96f, 1f, 1f), 4.2f, 0.40f);
             if (_hud != null)
             {
-                _hud.SetMinimapContext("CH.3 · 고층 도시");
-                _hud.TriggerCutIn("CHAPTER 3 · 고층 도시", "공중 기동 [Q] · 더블점프 · 탄환 패링 [J]으로 고층 돌파!", _player != null ? _player.ActivePortraitTexture : null, new Color(1f, 0.86f, 0.30f), 1.25f);
+                _hud.SetMinimapContext("STAGE 01 · 스카이라인");
+                _hud.TriggerCutIn("SKYLINE GAUNTLET", "관문 개방! 고층 빌딩을 와이어로 돌파해 보스 헬리패드로!", _player != null ? _player.ActivePortraitTexture : null, new Color(1f, 0.86f, 0.30f), 1.15f);
             }
             UpdatePhaseHud();
         }
@@ -676,6 +1008,11 @@ namespace MagicalGirl2D
         {
             StopAllCoroutines();
             Time.timeScale = 1f;
+            if (_phase == StagePhase.Prologue)
+            {
+                BeginProloguePhase();
+                return;
+            }
             if (_player != null)
             {
                 _player.IsInputLocked = false;
@@ -690,16 +1027,16 @@ namespace MagicalGirl2D
             switch (_phase)
             {
                 case StagePhase.Wave1:
-                    _hud.SetObjective("CHAPTER 1 · 첫 번째 변신", $"남은 적 {remaining}체 · [J/좌클릭] 기본 공격 & [Q] 와이어 이동 익히기!", new Color(0.45f, 0.94f, 1f, 1f));
+                    _hud.SetObjective("STAGE 01 · 도심 순찰", $"남은 악몽 인형 {remaining}체 · 밤거리에 나타난 적을 격파하세요!", new Color(0.45f, 0.94f, 1f, 1f));
                     break;
                 case StagePhase.Wave2:
-                    _hud.SetObjective("CHAPTER 2 · 밤의 골목", $"남은 적 {remaining}체 · [U/우클릭] 포획→투척 익히기! · 100% 시 [R] 필살기", new Color(1.0f, 0.56f, 0.94f, 1f));
+                    _hud.SetObjective("STAGE 01 · 밤의 골목 습격", $"남은 적 {remaining}체 · 실 게이지 100% 시 [R] 필살기 발동!", new Color(1.0f, 0.56f, 0.94f, 1f));
                     break;
                 case StagePhase.SkylineGauntlet:
-                    _hud.SetObjective("CHAPTER 3 · 고층 도시 ▶▶", "[Q] 공중 기동 · [SPACE×2] 더블점프 · [J] 탄환 패링으로 스카이브릿지까지!", new Color(1.0f, 0.86f, 0.30f, 1f));
+                    _hud.SetObjective("STAGE 01 · 고층 스카이라인 돌파 ▶▶", "네온 스카이브릿지를 넘어 월광 헬리패드까지 돌파하세요!", new Color(1.0f, 0.86f, 0.30f, 1f));
                     break;
                 case StagePhase.BossFight:
-                    _hud.SetObjective("FINAL BOSS · NIGHTMARE EMPRESS", "배운 모든 기술 총동원! 2페이즈 [W/S] 3레인 회피 & 등 뒤 우회 파훼!", new Color(1f, 0.26f, 0.44f, 1f));
+                    _hud.SetObjective("STAGE 01 BOSS · NIGHTMARE EMPRESS", "밤하늘의 인형사 여왕을 마법의 실로 봉인하세요!", new Color(1f, 0.26f, 0.44f, 1f));
                     break;
             }
         }
