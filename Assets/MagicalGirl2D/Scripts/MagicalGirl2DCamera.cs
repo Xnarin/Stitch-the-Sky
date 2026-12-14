@@ -89,6 +89,12 @@ namespace MagicalGirl2D
         private float _actionDistOffset;
         private float _actionFovOffset;
         private float _zoomPunchOffset;
+        private bool _ultimateZoomOutActive;
+        private float _ultimateTargetExtraDist = 11.5f;
+        private float _ultimateTargetExtraFov = 15.0f;
+        private float _ultimateCurrentDist;
+        private float _ultimateCurrentFov;
+        private float _ultimateCurrentLiftY;
         private Vector2 _directionalKickOffset;
         private float _landingDipOffset;
         private float _landingDipVel;
@@ -148,6 +154,13 @@ namespace MagicalGirl2D
         /// <summary>
         /// Feeds live player combat/swing state so the camera choreographs framing & zoom smoothly.
         /// </summary>
+        public void SetUltimateZoomOut(bool active, float extraDist = 11.5f, float extraFov = 15.0f)
+        {
+            _ultimateZoomOutActive = active;
+            _ultimateTargetExtraDist = Mathf.Max(0f, extraDist);
+            _ultimateTargetExtraFov = Mathf.Max(0f, extraFov);
+        }
+
         public void SetActionContext(
             bool isSwinging,
             Vector3 attachedAnchorPos,
@@ -297,6 +310,12 @@ namespace MagicalGirl2D
             _actionFovOffset = Mathf.Lerp(_actionFovOffset, desiredActionFov, dt * actionZoomRate);
             _currentRoll = Mathf.Lerp(_currentRoll, desiredRoll, dt * dutchTiltSpeed);
 
+            // Sweeping Panoramic Ultimate Zoom-Out framing the entire AoE Skyline Domain!
+            float ultLerp = _ultimateZoomOutActive ? 6.2f : 4.2f;
+            _ultimateCurrentDist = Mathf.Lerp(_ultimateCurrentDist, _ultimateZoomOutActive ? _ultimateTargetExtraDist : 0f, dt * ultLerp);
+            _ultimateCurrentFov = Mathf.Lerp(_ultimateCurrentFov, _ultimateZoomOutActive ? _ultimateTargetExtraFov : 0f, dt * ultLerp);
+            _ultimateCurrentLiftY = Mathf.Lerp(_ultimateCurrentLiftY, _ultimateZoomOutActive ? 1.45f : 0f, dt * ultLerp);
+
             // Dynamic Speed FOV rush (suppressed during tight ricochet close-up)
             float desiredSpeedFov = (_ctxRicochetSlowMo || !enableDynamicCameraWork)
                 ? 0f
@@ -366,24 +385,24 @@ namespace MagicalGirl2D
             }
 
             float tx = Mathf.Clamp(baseX, minX, maxX);
-            float ty = Mathf.Clamp(baseY, minY, maxY);
+            float ty = Mathf.Clamp(baseY + _ultimateCurrentLiftY, minY, maxY + 3.0f);
             float tz = target.position.z + orbitBlend * 1.15f;
             return new Vector3(tx, ty, tz);
         }
 
         private void ApplyCameraTransform()
         {
-            float effectiveDist = Mathf.Max(5.0f, _currentDistance + _actionDistOffset + _zoomPunchOffset);
+            float effectiveDist = Mathf.Max(5.0f, _currentDistance + _actionDistOffset + _zoomPunchOffset + _ultimateCurrentDist);
             if (_cam != null)
             {
                 if (_isPerspective)
                 {
-                    _cam.fieldOfView = Mathf.Clamp(_currentFov + _speedFovOffset + _actionFovOffset, 18f, 48f);
+                    _cam.fieldOfView = Mathf.Clamp(_currentFov + _speedFovOffset + _actionFovOffset + _ultimateCurrentFov, 18f, 58f);
                 }
                 else
                 {
                     float distRatio = effectiveDist / Mathf.Max(1f, streetDistance);
-                    _cam.orthographicSize = Mathf.Clamp(orthographicSize * distRatio, 1.8f, 5.2f);
+                    _cam.orthographicSize = Mathf.Clamp(orthographicSize * distRatio, 1.8f, 9.5f);
                 }
             }
 

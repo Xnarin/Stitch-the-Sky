@@ -2252,6 +2252,7 @@ namespace MagicalGirl2D
             if (_anim != null) _anim.speed = 1f;
             if (_bgm != null) _bgm.SetSlowMoDuck(false);
             if (_hud != null) _hud.SetDefeatOverlay(0f, false);
+            if (_camCtrl != null) _camCtrl.SetUltimateZoomOut(false);
             transform.position = startPos;
             _rb.gravityScale = groundGravity;
             _rb.linearVelocity = Vector2.zero;
@@ -2308,12 +2309,11 @@ namespace MagicalGirl2D
                 if (_bgm != null) _bgm.SetSlowMoDuck(true);
                 if (_hud != null)
                 {
-                    _hud.TriggerCutIn(
+                    _hud.TriggerUltimateSplash(
                         "MAGICAL TRANSFORMATION!!",
                         "별빛 인형술사 각성 · 마법 실 해방!",
-                        portraitAfterSparkle ?? portraitAfterDefault,
-                        new Color(1.0f, 0.56f, 0.94f, 1f),
-                        0.95f
+                        0.95f,
+                        isTransformStyle: true
                     );
                 }
                 if (_actionTrails != null)
@@ -2388,7 +2388,7 @@ namespace MagicalGirl2D
             _isUltimateActive = true;
             _isBusy = true;
             _silkGauge = 0f;
-            _invincibilityTimer = Mathf.Max(_invincibilityTimer, 2.15f);
+            _invincibilityTimer = Mathf.Max(_invincibilityTimer, 2.85f);
 
             if (_isSwinging || _isShootingWire) StopWireSwing(false);
             if (_isZipping) FinishWireZip(false);
@@ -2403,17 +2403,21 @@ namespace MagicalGirl2D
 
             Vector2 savedVel = _rb.linearVelocity;
             float savedGrav = _rb.gravityScale;
-            _rb.linearVelocity = new Vector2(savedVel.x * 0.10f, 0f);
+            _rb.linearVelocity = Vector2.zero;
             _rb.gravityScale = 0f;
-            _anim.SetTrigger(HashWirePull);
-            SetPortraitMood("SparkleStar", 1.8f);
+
+            // Hero Choreography Phase 1: Ascend into the starry night sky with Transform Spin!
+            _anim.SetTrigger(HashTransform);
+            SetPortraitMood("SparkleStar", 2.6f);
+
+            const float ultRadius = 14.0f; // Wide panoramic AoE radius matching full zoomed-out screen!
 
             // ==================================================================
-            // BEAT 1: COSMIC DOMAIN + GIANT ADDITIVE CELESTIAL CLOCKWORK MANDALA
-            //         + FULL-WIDTH ILLUSTRATED ANIME CUT-IN SPLASH!
+            // ACT 1 (0.00s - 0.82s): CHIBI CUT-IN SPLASH + PANORAMIC CAMERA ZOOM-OUT!
             // ==================================================================
-            Time.timeScale = 0.12f;
+            Time.timeScale = 0.14f;
             if (_bgm != null) _bgm.SetSlowMoDuck(true);
+            if (_camCtrl != null) _camCtrl.SetUltimateZoomOut(true, extraDist: 14.0f, extraFov: 18.0f);
             if (_audio != null)
             {
                 _audio.PlayUltimateClimax();
@@ -2421,17 +2425,28 @@ namespace MagicalGirl2D
             }
             if (_hud != null)
             {
-                _hud.SetUltimateOverlay(0.92f, whiteFlashAlpha: 0.30f);
-                _hud.TriggerUltimateSplash("STITCH THE SKY!!", "인형술사 오의 · 천공의 진 실결계", 1.15f);
+                _hud.SetUltimateOverlay(0.75f, whiteFlashAlpha: 0f);
+                _hud.TriggerUltimateSplash("STITCH THE SKY!!", "인형술사 오의 · 천공의 진 실결계", 0.82f, isTransformStyle: false);
             }
 
-            Vector3 heroCenter = transform.position + new Vector3(0f, 0.65f, 0f);
-            EnemyAttackProjectile.DeflectNear(heroCenter, 32f);
-            TriggerCameraPunch(Vector2.up, -1.85f, 0.45f);
+            Vector3 startPos = transform.position;
+            Vector3 apexPos = startPos + new Vector3(0f, 1.95f, 0f);
+            Vector3 heroCenter = apexPos + new Vector3(0f, 0.55f, 0f);
+            EnemyAttackProjectile.DeflectNear(heroCenter, 38f);
+            TriggerCameraPunch(Vector2.up, -1.1f, 0.32f);
+
+            // Brief crisp hold while Chibi Cut-In shines & camera sweeps out into panoramic skyline view!
+            float cutInHold = 0f;
+            while (cutInHold < 0.72f)
+            {
+                cutInHold += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(cutInHold / 0.72f);
+                transform.position = Vector3.Lerp(startPos, apexPos, 1f - Mathf.Pow(1f - u, 3f));
+                yield return null;
+            }
 
             var finaleRoot = new GameObject("PuppeteerFinale_GrandVfx");
 
-            // TRUE ADDITIVE SHADER (pure luminous URP Bloom — NEVER opaque flat sticks!)
             Shader addSh = Shader.Find("MagicalGirl2D/PixelVfxAdditiveURP");
             if (addSh == null) addSh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
             if (addSh == null) addSh = Shader.Find("Sprites/Default");
@@ -2445,182 +2460,296 @@ namespace MagicalGirl2D
             if (silkMat.HasProperty("_ZWrite")) silkMat.SetFloat("_ZWrite", 0f);
             silkMat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 20;
 
-            // Giant Blooming Celestial Clockwork Mandala behind the Magical Girl!
+            // Giant Blooming Celestial Clockwork Mandalas filling the zoomed-out sky!
             Texture2D mandalaTex = Resources.Load<Texture2D>("VFX/vfx_ultimate_mandala_hd");
             Transform outerMandalaTf = null;
             Transform innerMandalaTf = null;
             SpriteRenderer outerMandalaSr = null;
-            SpriteRenderer innerMandalaSr = null;
             if (mandalaTex != null)
             {
                 Sprite mSp = Sprite.Create(mandalaTex, new Rect(0, 0, mandalaTex.width, mandalaTex.height), new Vector2(0.5f, 0.5f), 100f);
 
                 var m1 = new GameObject("GrandCelestialMandala_Outer");
                 m1.transform.SetParent(finaleRoot.transform, false);
-                m1.transform.position = new Vector3(heroCenter.x, heroCenter.y + 0.35f, 0.15f);
+                m1.transform.position = new Vector3(heroCenter.x, heroCenter.y, 0.18f);
                 outerMandalaTf = m1.transform;
                 outerMandalaSr = m1.AddComponent<SpriteRenderer>();
                 outerMandalaSr.sprite = mSp;
                 outerMandalaSr.sharedMaterial = silkMat;
                 outerMandalaSr.sortingOrder = 16;
-                outerMandalaSr.color = new Color(1.0f, 0.90f, 0.52f, 0.95f);
+                outerMandalaSr.color = new Color(1.0f, 0.90f, 0.52f, 0.96f);
 
                 var m2 = new GameObject("GrandCelestialMandala_Inner");
                 m2.transform.SetParent(finaleRoot.transform, false);
-                m2.transform.position = new Vector3(heroCenter.x, heroCenter.y + 0.35f, 0.10f);
+                m2.transform.position = new Vector3(heroCenter.x, heroCenter.y, 0.12f);
                 innerMandalaTf = m2.transform;
-                innerMandalaSr = m2.AddComponent<SpriteRenderer>();
-                innerMandalaSr.sprite = mSp;
-                innerMandalaSr.sharedMaterial = silkMat;
-                innerMandalaSr.sortingOrder = 17;
-                innerMandalaSr.color = new Color(0.48f, 0.96f, 1.0f, 0.85f);
+                var sr2 = m2.AddComponent<SpriteRenderer>();
+                sr2.sprite = mSp;
+                sr2.sharedMaterial = silkMat;
+                sr2.sortingOrder = 17;
+                sr2.color = new Color(0.55f, 0.96f, 1.0f, 0.88f);
             }
 
-            if (_vfx != null)
-            {
-                _vfx.SpawnShockwaveRing(heroCenter, new Color(1.0f, 0.88f, 0.34f, 1f), 6.2f, 0.45f);
-                _vfx.SpawnShockwaveRing(heroCenter, new Color(0.45f, 0.96f, 1f, 1f), 4.6f, 0.36f);
-            }
-            if (_actionTrails != null)
-                _actionTrails.PulseRibbon(1.55f, new Color(1.0f, 0.88f, 0.34f, 1f));
+            // Luminous AoE Domain Boundary Ring clearly framing the entire Ultimate range!
+            var domainLr = CreateDomainCircleRenderer(finaleRoot.transform, silkMat, new Color(1f, 0.72f, 0.96f, 0.92f), 56);
 
-            // Collect alive enemies within 22m & prepare animated geometric Star-Loom silk threads!
+            // Collect ALL alive enemies within wide zoomed-out 24m Ultimate Range!
             _allDummies = FindObjectsByType<WireDummyTarget>();
             var targets = new System.Collections.Generic.List<WireDummyTarget>();
             foreach (var d in _allDummies)
             {
                 if (d == null || !d.IsAlive) continue;
-                if (Vector2.Distance(heroCenter, d.AttachCenterWorld) > 22.0f) continue;
+                if (Vector2.Distance(heroCenter, d.AttachCenterWorld) > 24.0f) continue;
                 targets.Add(d);
                 d.OnWireBindStart();
             }
 
-            // Build 16 razor-thin luminous additive Celestial Star-Loom threads (core + soft outer bloom halo!)
+            // Prepare 16 Razor-Thin Luminous Additive Celestial Star-Loom Threads + 14 Falling Golden Sewing Needles!
             var strandLrs = new System.Collections.Generic.List<(LineRenderer core, LineRenderer glow, Vector3 a, Vector3 b, float delay)>();
-            const int loomCount = 12;
+            const int loomCount = 16;
+            Color[] pastelPalette =
+            {
+                new Color(1.0f, 0.90f, 0.42f, 1f), // Butter Gold
+                new Color(0.45f, 0.96f, 1.0f, 1f), // Electric Pastel Cyan
+                new Color(1.0f, 0.52f, 0.90f, 1f), // Sakura Pink
+                new Color(0.76f, 0.62f, 1.0f, 1f), // Dreamy Lavender
+            };
             for (int i = 0; i < loomCount; i++)
             {
-                float angA = (i / (float)loomCount) * Mathf.PI * 2f + 0.22f;
-                float angB = angA + Mathf.PI * (0.72f + (i % 2) * 0.24f);
-                Vector3 ptA = heroCenter + new Vector3(Mathf.Cos(angA) * 14.5f, Mathf.Sin(angA) * 8.5f, -0.06f);
-                Vector3 ptB = heroCenter + new Vector3(Mathf.Cos(angB) * 14.5f, Mathf.Sin(angB) * 8.5f, -0.06f);
-                Color col = (i % 3 == 0) ? new Color(1.0f, 0.88f, 0.38f, 1f)
-                          : (i % 3 == 1 ? new Color(0.45f, 0.96f, 1.0f, 1f) : new Color(1.0f, 0.46f, 0.92f, 1f));
-                var pair = CreateAdditiveSilkPair(finaleRoot.transform, $"StarLoom_{i}", silkMat, col, 0.024f, 0.078f);
-                strandLrs.Add((pair.core, pair.glow, ptA, ptB, 0.06f + i * 0.032f));
+                float angA = (i / (float)loomCount) * Mathf.PI * 2f + 0.18f;
+                float angB = angA + Mathf.PI * (0.68f + (i % 3) * 0.16f);
+                Vector3 ptA = heroCenter + new Vector3(Mathf.Cos(angA) * 19.5f, Mathf.Sin(angA) * 11.8f, -0.06f);
+                Vector3 ptB = heroCenter + new Vector3(Mathf.Cos(angB) * 19.5f, Mathf.Sin(angB) * 11.8f, -0.06f);
+                var pair = CreateAdditiveSilkPair(finaleRoot.transform, $"StarLoom_{i}", silkMat, pastelPalette[i % pastelPalette.Length], 0.030f, 0.095f);
+                strandLrs.Add((pair.core, pair.glow, ptA, ptB, 0.05f + i * 0.038f));
             }
-            // Also shoot razor-sharp twin binding threads directly from Hero into every locked Enemy!
             for (int i = 0; i < targets.Count; i++)
             {
                 Vector3 tc = targets[i].AttachCenterWorld;
                 tc.z = -0.06f;
-                var pair = CreateAdditiveSilkPair(finaleRoot.transform, $"TargetBind_{i}", silkMat, new Color(1.0f, 0.90f, 0.42f, 1f), 0.032f, 0.095f);
-                strandLrs.Add((pair.core, pair.glow, new Vector3(heroCenter.x, heroCenter.y, -0.06f), tc, 0.22f + i * 0.04f));
+                var pair = CreateAdditiveSilkPair(finaleRoot.transform, $"TargetBind_{i}", silkMat, new Color(1.0f, 0.92f, 0.46f, 1f), 0.038f, 0.11f);
+                strandLrs.Add((pair.core, pair.glow, new Vector3(heroCenter.x, heroCenter.y, -0.06f), tc, 0.15f + i * 0.04f));
             }
 
-            // ==================================================================
-            // BEAT 2: ANIMATED MANDALA BLOOM + SEQUENTIAL STAR-LOOM WEAVING (0.78s)
-            // ==================================================================
-            float weaveElapsed = 0f;
-            const float weaveDur = 0.78f;
-            while (weaveElapsed < weaveDur)
+            // Prepare 14 Raining Golden Sewing Needles streaking diagonally across the zoomed-out skyline!
+            var needles = new System.Collections.Generic.List<(LineRenderer shaft, LineRenderer trail, Vector3 start, Vector3 end, float delay)>();
+            for (int n = 0; n < 14; n++)
             {
-                weaveElapsed += Time.unscaledDeltaTime;
-                float u = Mathf.Clamp01(weaveElapsed / weaveDur);
+                float nx = heroCenter.x + Mathf.Lerp(-16.0f, 16.0f, n / 13f) + Random.Range(-0.8f, 0.8f);
+                Vector3 ns = new Vector3(nx + 5.2f, heroCenter.y + 12.2f + (n % 3) * 1.4f, -0.05f);
+                Vector3 ne = new Vector3(nx - 4.0f, heroCenter.y - 5.4f + Random.Range(-0.6f, 2.2f), -0.05f);
+                var npair = CreateAdditiveSilkPair(finaleRoot.transform, $"GoldenNeedle_{n}", silkMat,
+                    (n % 2 == 0) ? new Color(1f, 0.92f, 0.44f, 1f) : new Color(1f, 0.56f, 0.92f, 1f), 0.095f, 0.20f);
+                needles.Add((npair.core, npair.glow, ns, ne, 0.18f + n * 0.062f));
+            }
 
+            // Procedural cute glowing 4-point pop-star sprite for "뿅뿅뿅!" bursts!
+            Sprite popStarSpr = CreateSparkleStarSprite();
+            var popStars = new System.Collections.Generic.List<(Transform tf, SpriteRenderer sr, float bornTime, float life, float maxScale, float spin)>();
+
+            if (_vfx != null)
+            {
+                _vfx.SpawnShockwaveRing(heroCenter, new Color(1.0f, 0.88f, 0.36f, 1f), 8.2f, 0.48f);
+                _vfx.SpawnShockwaveRing(heroCenter, new Color(0.45f, 0.96f, 1f, 1f), 6.0f, 0.40f);
+            }
+            if (_actionTrails != null)
+                _actionTrails.PulseRibbon(2.2f, new Color(1.0f, 0.88f, 0.36f, 1f));
+
+            // ==================================================================
+            // ACT 2 (1.38s UNOBSTRUCTED WIDE PANORAMIC SPECTACLE!):
+            //   "뿅! 뿅! 뿅!" 22-POP STARLIGHT FIREWORKS + ANIMATED STAR-LOOM
+            //   + 14 RAINING GOLDEN NEEDLES + HERO MULTI-POSE CHOREOGRAPHY!
+            // ==================================================================
+            float stormElapsed = 0f;
+            const float stormDur = 1.38f;
+            int popSpawned = 0;
+            const int totalPops = 22;
+            bool switchedToWirePose = false;
+            bool switchedToAirCastPose = false;
+            _anim.SetTrigger(HashWireShoot);
+
+            while (stormElapsed < stormDur)
+            {
+                stormElapsed += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(stormElapsed / stormDur);
+
+                // Hover rhythmically at celestial casting apex + animated pose transitions!
+                transform.position = apexPos + new Vector3(0f, Mathf.Sin(stormElapsed * 9f) * 0.16f, 0f);
+                if (!switchedToWirePose && stormElapsed > 0.42f)
+                {
+                    switchedToWirePose = true;
+                    _anim.SetTrigger(HashAirAttack);
+                }
+                if (!switchedToAirCastPose && stormElapsed > 0.92f)
+                {
+                    switchedToAirCastPose = true;
+                    _anim.SetTrigger(HashAirAttack);
+                }
+
+                // Expand Giant Dual Celestial Mandalas & Glowing Domain Ring across the zoomed-out screen!
                 if (outerMandalaTf != null)
                 {
-                    float sc = Mathf.Lerp(0.15f, 1.05f, 1f - Mathf.Pow(1f - Mathf.Clamp01(u * 1.45f), 3f));
+                    float sc = Mathf.Lerp(0.22f, 1.92f, 1f - Mathf.Pow(1f - Mathf.Clamp01(u * 1.6f), 3f));
                     outerMandalaTf.localScale = Vector3.one * sc;
-                    outerMandalaTf.Rotate(0f, 0f, 36f * Time.unscaledDeltaTime);
-                    outerMandalaSr.color = new Color(1.0f, 0.90f, 0.52f, Mathf.Lerp(0.95f, 1.0f, u));
+                    outerMandalaTf.Rotate(0f, 0f, 48f * Time.unscaledDeltaTime);
+                    outerMandalaSr.color = new Color(1.0f, 0.90f, 0.56f, 0.92f + 0.08f * Mathf.Sin(stormElapsed * 18f));
                 }
                 if (innerMandalaTf != null)
                 {
-                    float sc2 = Mathf.Lerp(0.08f, 0.68f, 1f - Mathf.Pow(1f - Mathf.Clamp01(u * 1.6f), 3f));
+                    float sc2 = Mathf.Lerp(0.12f, 1.24f, 1f - Mathf.Pow(1f - Mathf.Clamp01(u * 1.8f), 3f));
                     innerMandalaTf.localScale = Vector3.one * sc2;
-                    innerMandalaTf.Rotate(0f, 0f, -62f * Time.unscaledDeltaTime);
+                    innerMandalaTf.Rotate(0f, 0f, -84f * Time.unscaledDeltaTime);
                 }
+                UpdateDomainCircle(domainLr, heroCenter, Mathf.Lerp(1.8f, ultRadius, 1f - Mathf.Pow(1f - Mathf.Clamp01(u * 1.8f), 3f)), stormElapsed * 2.0f);
 
-                // Sequentially shoot each razor-thin glowing silk thread across the sky!
+                // Sequential Star-Loom Silk Web Zipping across the wide sky!
                 for (int i = 0; i < strandLrs.Count; i++)
                 {
                     var s = strandLrs[i];
-                    float localT = Mathf.Clamp01((weaveElapsed - s.delay) / 0.18f);
+                    float localT = Mathf.Clamp01((stormElapsed - s.delay) / 0.16f);
                     float ease = 1f - Mathf.Pow(1f - localT, 3f);
-                    Vector3 curEnd = Vector3.Lerp(s.a, s.b, ease);
                     bool vis = localT > 0.001f;
                     s.core.enabled = vis;
                     s.glow.enabled = vis;
                     if (vis)
                     {
-                        s.core.SetPosition(0, s.a);
-                        s.core.SetPosition(1, curEnd);
-                        s.glow.SetPosition(0, s.a);
-                        s.glow.SetPosition(1, curEnd);
+                        Vector3 curEnd = Vector3.Lerp(s.a, s.b, ease);
+                        s.core.SetPosition(0, s.a); s.core.SetPosition(1, curEnd);
+                        s.glow.SetPosition(0, s.a); s.glow.SetPosition(1, curEnd);
                     }
                 }
+
+                // Raining Golden Sewing Needles streaking diagonally through the sky!
+                for (int n = 0; n < needles.Count; n++)
+                {
+                    var nd = needles[n];
+                    float nt = Mathf.Clamp01((stormElapsed - nd.delay) / 0.28f);
+                    bool vis = nt > 0.001f && nt < 0.99f;
+                    nd.shaft.enabled = vis;
+                    nd.trail.enabled = vis;
+                    if (vis)
+                    {
+                        Vector3 head = Vector3.Lerp(nd.start, nd.end, nt);
+                        Vector3 tail = Vector3.Lerp(nd.start, nd.end, Mathf.Max(0f, nt - 0.30f));
+                        Vector3 ribbonTail = Vector3.Lerp(nd.start, nd.end, Mathf.Max(0f, nt - 0.68f));
+                        nd.shaft.SetPosition(0, tail); nd.shaft.SetPosition(1, head);
+                        nd.trail.SetPosition(0, ribbonTail); nd.trail.SetPosition(1, head);
+                    }
+                }
+
+                // "뿅! 뿅! 뿅!" 22 Rapid Pastel Pop-Star Bursts across the entire zoomed-out Ultimate AoE!
+                int shouldHavePopped = Mathf.Min(totalPops, Mathf.FloorToInt(stormElapsed / 0.056f));
+                while (popSpawned < shouldHavePopped)
+                {
+                    float ang = popSpawned * 2.39996f;
+                    float rad = Mathf.Lerp(2.2f, ultRadius * 0.96f, Mathf.Sqrt((popSpawned + 1f) / totalPops));
+                    Vector3 popPos = heroCenter + new Vector3(Mathf.Cos(ang) * rad * 1.22f, Mathf.Sin(ang) * rad * 0.65f, -0.08f);
+                    if (targets.Count > 0 && popSpawned % 3 == 0)
+                    {
+                        var tObj = targets[(popSpawned / 3) % targets.Count];
+                        if (tObj != null && tObj.IsAlive)
+                            popPos = tObj.AttachCenterWorld + new Vector3(Random.Range(-1.4f, 1.4f), Random.Range(-1.0f, 1.2f), -0.08f);
+                    }
+
+                    Color pCol = pastelPalette[popSpawned % pastelPalette.Length];
+                    if (_audio != null) _audio.PlayUltimatePopChime(popSpawned);
+                    if (_vfx != null)
+                    {
+                        _vfx.SpawnShockwaveRing(popPos, pCol, Random.Range(2.6f, 4.8f), 0.32f);
+                        if (popSpawned % 2 == 0) _vfx.SpawnImpactStar(popPos, pCol, Random.Range(2.2f, 3.8f), 0.30f);
+                    }
+                    if (_actionTrails != null && popSpawned % 3 == 1)
+                    {
+                        _actionTrails.SpawnSpaceCut(popPos, Random.Range(-48f, 48f), Random.Range(5.2f, 9.0f), pCol, 0.28f, 0.22f);
+                    }
+
+                    var sGo = new GameObject($"PopStar_{popSpawned}");
+                    sGo.transform.SetParent(finaleRoot.transform, false);
+                    sGo.transform.position = popPos;
+                    var sSr = sGo.AddComponent<SpriteRenderer>();
+                    sSr.sprite = popStarSpr;
+                    sSr.sharedMaterial = silkMat;
+                    sSr.color = pCol;
+                    sSr.sortingOrder = 26;
+                    popStars.Add((sGo.transform, sSr, stormElapsed, 0.48f, Random.Range(1.8f, 3.3f), Random.Range(-240f, 240f)));
+
+                    popSpawned++;
+                }
+
+                // Animate all active bouncy Pop-Stars!
+                for (int k = 0; k < popStars.Count; k++)
+                {
+                    var ps = popStars[k];
+                    if (ps.tf == null) continue;
+                    float age = (stormElapsed - ps.bornTime) / ps.life;
+                    if (age >= 1f) { ps.sr.enabled = false; continue; }
+                    float sc = age < 0.24f
+                        ? Mathf.Lerp(0.05f, ps.maxScale * 1.28f, age / 0.24f)
+                        : Mathf.Lerp(ps.maxScale * 1.28f, ps.maxScale * 0.45f, (age - 0.24f) / 0.76f);
+                    ps.tf.localScale = Vector3.one * sc;
+                    ps.tf.Rotate(0f, 0f, ps.spin * Time.unscaledDeltaTime);
+                    Color c = ps.sr.color;
+                    c.a = Mathf.Clamp01(1f - age * age);
+                    ps.sr.color = c;
+                }
+
                 yield return null;
             }
 
             // ==================================================================
-            // BEAT 3: MULTI-ANGLE RAZOR SPACE-CUT BARRAGE ACROSS ALL BOUND TARGETS!
+            // BEAT 3: MULTI-ANGLE RAINBOW SPACE-CUT BARRAGE ACROSS ALL TARGETS!
             // ==================================================================
             _anim.SetTrigger(HashAttack);
             if (_actionTrails != null)
             {
-                _actionTrails.SpawnSpaceCut(heroCenter + new Vector3(0f, 0.4f, 0f), 17f, 16.5f, new Color(1f, 0.90f, 0.36f, 1f), 0.36f, 0.24f);
-                _actionTrails.SpawnSpaceCut(heroCenter + new Vector3(0f, 0.4f, 0f), -19f, 16.5f, new Color(0.45f, 0.96f, 1f, 1f), 0.36f, 0.24f);
-                _actionTrails.SpawnSpaceCut(heroCenter + new Vector3(0f, 0.4f, 0f), 4f, 18.0f, new Color(1f, 0.46f, 0.92f, 1f), 0.32f, 0.20f);
+                _actionTrails.SpawnSpaceCut(heroCenter, 16f, 26.0f, new Color(1f, 0.90f, 0.36f, 1f), 0.42f, 0.26f);
+                _actionTrails.SpawnSpaceCut(heroCenter, -18f, 26.0f, new Color(0.45f, 0.96f, 1f, 1f), 0.42f, 0.26f);
+                _actionTrails.SpawnSpaceCut(heroCenter, 3f, 28.0f, new Color(1f, 0.48f, 0.92f, 1f), 0.38f, 0.22f);
             }
 
-            if (targets.Count == 0)
+            for (int i = 0; i < targets.Count; i++)
             {
-                Vector3 center = heroCenter + new Vector3(_facingRight ? 3.4f : -3.4f, 0.5f, 0f);
-                if (_vfx != null) _vfx.SpawnImpactStar(center, new Color(1f, 0.88f, 0.34f, 1f), 3.6f, 0.32f);
+                var d = targets[i];
+                if (d == null || !d.IsAlive) continue;
+                Vector3 tc = d.AttachCenterWorld;
                 if (_audio != null) _audio.PlaySlashSwing(2);
-            }
-            else
-            {
-                for (int i = 0; i < targets.Count; i++)
+                if (_vfx != null)
                 {
-                    var d = targets[i];
-                    if (d == null || !d.IsAlive) continue;
-                    Vector3 tc = d.AttachCenterWorld;
-                    if (_audio != null) _audio.PlaySlashSwing(2);
-                    if (_vfx != null)
-                    {
-                        _vfx.SpawnSlashArc(tc - new Vector3(0.35f, 0f, 0f), (i % 2 == 0), 2, true);
-                        _vfx.SpawnImpactStar(tc, new Color(1.0f, 0.88f, 0.36f, 1f), 3.2f, 0.30f);
-                        _vfx.SpawnShockwaveRing(tc, (i % 2 == 0) ? new Color(1f, 0.46f, 0.92f, 1f) : new Color(0.45f, 0.96f, 1f, 1f), 3.4f, 0.28f);
-                    }
-                    if (_actionTrails != null)
-                    {
-                        _actionTrails.SpawnSpaceCut(tc, 28f, 6.8f, new Color(1.0f, 0.88f, 0.36f, 1f), 0.34f, 0.22f);
-                        _actionTrails.SpawnSpaceCut(tc, -32f, 6.8f, new Color(1.0f, 0.46f, 0.92f, 1f), 0.34f, 0.22f);
-                    }
-                    yield return new WaitForSecondsRealtime(0.055f);
+                    _vfx.SpawnSlashArc(tc - new Vector3(0.35f, 0f, 0f), (i % 2 == 0), 2, true);
+                    _vfx.SpawnImpactStar(tc, pastelPalette[i % pastelPalette.Length], 3.8f, 0.32f);
+                    _vfx.SpawnShockwaveRing(tc, pastelPalette[(i + 1) % pastelPalette.Length], 4.4f, 0.30f);
                 }
+                if (_actionTrails != null)
+                {
+                    _actionTrails.SpawnSpaceCut(tc, 30f, 8.5f, new Color(1.0f, 0.88f, 0.36f, 1f), 0.38f, 0.24f);
+                    _actionTrails.SpawnSpaceCut(tc, -32f, 8.5f, new Color(1.0f, 0.46f, 0.92f, 1f), 0.38f, 0.24f);
+                }
+                yield return new WaitForSecondsRealtime(0.05f);
             }
 
             yield return new WaitForSecondsRealtime(0.14f);
 
             // ==================================================================
-            // BEAT 4: ANIME WHITE-GOLD IMPACT FLASH + GRAND CELESTIAL SHATTER!
+            // BEAT 4: WHITE-GOLD ANIME FLASH + GRAND RAINBOW SHATTER + ZOOM BACK IN!
             // ==================================================================
             Destroy(finaleRoot);
             Destroy(silkMat);
-            if (_hud != null) _hud.SetUltimateOverlay(0f, whiteFlashAlpha: 0.86f);
+            if (_hud != null) _hud.SetUltimateOverlay(0f, whiteFlashAlpha: 0.88f);
             Time.timeScale = 1.0f;
             if (_bgm != null) _bgm.SetSlowMoDuck(false);
             if (_audio != null) _audio.PlayPuppetCrash();
-            TriggerCameraPunch(Vector2.down, -1.90f, 0.72f);
+            TriggerCameraPunch(Vector2.down, -1.95f, 0.78f);
 
             if (_vfx != null)
             {
-                _vfx.SpawnShockwaveRing(heroCenter, new Color(1f, 0.90f, 0.38f, 1f), 9.0f, 0.44f);
-                _vfx.SpawnShockwaveRing(heroCenter, new Color(1f, 0.46f, 0.92f, 1f), 6.5f, 0.36f);
+                _vfx.SpawnShockwaveRing(heroCenter, new Color(1f, 0.90f, 0.38f, 1f), 14.5f, 0.50f);
+                _vfx.SpawnShockwaveRing(heroCenter, new Color(1f, 0.48f, 0.92f, 1f), 10.8f, 0.42f);
+                _vfx.SpawnShockwaveRing(heroCenter, new Color(0.45f, 0.96f, 1f, 1f), 7.6f, 0.36f);
             }
+
+            // Finale Cute Victory Flourish pose as camera smoothly zooms back in!
+            _anim.SetTrigger(HashVictory);
+            if (_camCtrl != null) _camCtrl.SetUltimateZoomOut(false);
 
             int kills = 0;
             foreach (var d in targets)
@@ -2629,24 +2758,79 @@ namespace MagicalGirl2D
                 d.OnWireBindRelease();
                 Vector2 dir = ((Vector2)(d.AttachCenterWorld - heroCenter)).normalized;
                 if (dir.sqrMagnitude < 0.01f) dir = Vector2.right;
-                bool defeated = d.OnWireSlashHit(dir, isFinisher: true, damage: 9);
+                bool defeated = d.OnWireSlashHit(dir, isFinisher: true, damage: 10);
                 if (defeated) { kills++; _totalShatters++; }
                 RegisterComboHit();
                 RegisterComboHit();
             }
 
-            OnUltimateStrikeWorld?.Invoke(heroCenter, 24.0f, 11);
+            OnUltimateStrikeWorld?.Invoke(heroCenter, 26.0f, 12);
 
             _airDashesRemaining = maxAirDashes;
             _airComboUsedInChain = 0;
             _rb.gravityScale = savedGrav;
-            _rb.linearVelocity = new Vector2(savedVel.x * 0.4f, 3.6f);
+            _rb.linearVelocity = new Vector2(savedVel.x * 0.4f, 3.2f);
             _isBusy = false;
             _isUltimateActive = false;
 
             ShowStatus(kills > 0
                 ? $"★ STITCH THE SKY FINALE!! ({kills}체 일제 격파!!)"
                 : "★ STITCH THE SKY FINALE!!");
+        }
+
+        private static LineRenderer CreateDomainCircleRenderer(Transform parent, Material mat, Color col, int segs)
+        {
+            var go = new GameObject("UltimateDomainRing");
+            go.transform.SetParent(parent, false);
+            var lr = go.AddComponent<LineRenderer>();
+            lr.useWorldSpace = true;
+            lr.loop = true;
+            lr.sharedMaterial = mat;
+            lr.alignment = LineAlignment.TransformZ;
+            lr.sortingOrder = 19;
+            lr.positionCount = segs;
+            lr.startWidth = 0.095f;
+            lr.endWidth = 0.095f;
+            lr.startColor = col;
+            lr.endColor = col;
+            return lr;
+        }
+
+        private static void UpdateDomainCircle(LineRenderer lr, Vector3 center, float radius, float phase)
+        {
+            if (lr == null) return;
+            int n = lr.positionCount;
+            for (int i = 0; i < n; i++)
+            {
+                float a = (i / (float)n) * Mathf.PI * 2f + phase;
+                float pulse = 1f + 0.03f * Mathf.Sin(a * 8f - phase * 4f);
+                lr.SetPosition(i, new Vector3(center.x + Mathf.Cos(a) * radius * pulse, center.y + Mathf.Sin(a) * radius * 0.62f * pulse, -0.05f));
+            }
+        }
+
+        private static Sprite CreateSparkleStarSprite()
+        {
+            const int s = 64;
+            var tex = new Texture2D(s, s, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            float half = s * 0.5f;
+            for (int y = 0; y < s; y++)
+            {
+                for (int x = 0; x < s; x++)
+                {
+                    float dx = Mathf.Abs((x - half + 0.5f) / half);
+                    float dy = Mathf.Abs((y - half + 0.5f) / half);
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    // Crisp radiant 4-point fairy star + soft circular bloom core!
+                    float star = Mathf.Pow(dx + 0.001f, 0.42f) + Mathf.Pow(dy + 0.001f, 0.42f);
+                    float starGlow = Mathf.Clamp01((1.05f - star) * 2.4f);
+                    float coreGlow = Mathf.Pow(Mathf.Clamp01(1f - r * 1.15f), 2.2f);
+                    float a = Mathf.Clamp01(Mathf.Max(starGlow, coreGlow * 0.85f));
+                    Color col = Color.Lerp(new Color(1f, 1f, 1f, a), new Color(1f, 0.98f, 0.90f, a), coreGlow);
+                    tex.SetPixel(x, y, col);
+                }
+            }
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, s, s), new Vector2(0.5f, 0.5f), 64f);
         }
 
         private static (LineRenderer core, LineRenderer glow) CreateAdditiveSilkPair(Transform parent, string name, Material mat, Color col, float coreW, float glowW)

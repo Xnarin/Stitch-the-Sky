@@ -34,6 +34,8 @@ namespace MagicalGirl2D
         private Sprite _btnPlaqueSpr;
         private Sprite _modalFrameSpr;
         private Texture2D _ultimateCutInTex;
+        private Texture2D _transformCutInTex;
+        private Text _ultSplashEyebrowTxt;
 
         // Smooth procedural gradient & circle mask sprites
         private Sprite _whiteSpr;
@@ -270,10 +272,22 @@ namespace MagicalGirl2D
             if (whiteFlashAlpha > 0f) _whiteImpactFlashAlpha = Mathf.Max(_whiteImpactFlashAlpha, whiteFlashAlpha);
         }
 
-        public void TriggerUltimateSplash(string title, string sub, float duration = 1.15f)
+        public void TriggerUltimateSplash(string title, string sub, float duration = 1.15f, bool isTransformStyle = false)
         {
-            if (_ultSplashArtImg != null && _ultimateCutInTex != null) _ultSplashArtImg.texture = _ultimateCutInTex;
-            if (_ultSplashTitleTxt != null) _ultSplashTitleTxt.text = title;
+            Texture2D chosen = isTransformStyle ? (_transformCutInTex ?? _ultimateCutInTex) : _ultimateCutInTex;
+            if (_ultSplashArtImg != null && chosen != null) _ultSplashArtImg.texture = chosen;
+            if (_ultSplashEyebrowTxt != null)
+            {
+                _ultSplashEyebrowTxt.text = isTransformStyle
+                    ? "★  MAGICAL AWAKENING  ·  변신 완료  ★"
+                    : "★  PUPPETEER ORIGIN ART  ·  오의 해방  ★";
+                _ultSplashEyebrowTxt.color = isTransformStyle ? new Color(1f, 0.72f, 0.98f) : new Color(0.50f, 0.96f, 1f);
+            }
+            if (_ultSplashTitleTxt != null)
+            {
+                _ultSplashTitleTxt.text = title;
+                _ultSplashTitleTxt.color = isTransformStyle ? new Color(1f, 0.80f, 0.98f) : new Color(1f, 0.93f, 0.52f);
+            }
             if (_ultSplashSubTxt != null) _ultSplashSubTxt.text = sub;
             _ultSplashDuration = Mathf.Max(0.45f, duration);
             _ultSplashTimer = _ultSplashDuration;
@@ -1102,8 +1116,8 @@ namespace MagicalGirl2D
             _ultSplashBandRt.anchorMin = new Vector2(0f, 0.5f);
             _ultSplashBandRt.anchorMax = new Vector2(1f, 0.5f);
             _ultSplashBandRt.pivot = new Vector2(0.5f, 0.5f);
-            _ultSplashBandRt.anchoredPosition = new Vector2(0f, 18f);
-            _ultSplashBandRt.sizeDelta = new Vector2(0f, 410f);
+            _ultSplashBandRt.anchoredPosition = new Vector2(0f, 22f);
+            _ultSplashBandRt.sizeDelta = new Vector2(0f, 480f);
 
             // Radiant outer aura strip
             var aura = CreateUiObject("Aura", _ultSplashBandRt);
@@ -1122,27 +1136,31 @@ namespace MagicalGirl2D
             mImg.raycastTarget = false;
             mask.AddComponent<RectMask2D>();
 
+            // Preserve natural 1280x520 chibi proportions cleanly (AspectRatioFitter EnvelopeParent -> ZERO stretching!)
             var artGo = CreateUiObject("CutInArtwork", mask.GetComponent<RectTransform>());
             StretchFull(artGo);
             _ultSplashArtImg = artGo.AddComponent<RawImage>();
             _ultSplashArtImg.texture = _ultimateCutInTex;
             _ultSplashArtImg.raycastTarget = false;
+            var arf = artGo.AddComponent<AspectRatioFitter>();
+            arf.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+            arf.aspectRatio = 1280f / 520f;
 
             // Right-side dark starry fade for crisp dramatic skill title contrast
             var fadeGo = CreateUiObject("RightTextScrim", mask.GetComponent<RectTransform>());
             var fRt = fadeGo.GetComponent<RectTransform>();
-            fRt.anchorMin = new Vector2(0.45f, 0f); fRt.anchorMax = new Vector2(1f, 1f);
+            fRt.anchorMin = new Vector2(0.50f, 0f); fRt.anchorMax = new Vector2(1f, 1f);
             fRt.offsetMin = fRt.offsetMax = Vector2.zero;
             var fImg = fadeGo.AddComponent<Image>();
             fImg.sprite = _gradLeftFadeSpr;
-            fImg.color = new Color(0.03f, 0.02f, 0.12f, 0.78f);
+            fImg.color = new Color(0.04f, 0.03f, 0.14f, 0.72f);
             fImg.raycastTarget = false;
 
             // Diagonal white-gold kinetic light sweep
             var sweepGo = CreateUiObject("LightSweep", mask.GetComponent<RectTransform>());
             _ultSplashSweepRt = sweepGo.GetComponent<RectTransform>();
             _ultSplashSweepRt.anchorMin = _ultSplashSweepRt.anchorMax = new Vector2(0.5f, 0.5f);
-            _ultSplashSweepRt.sizeDelta = new Vector2(260f, 520f);
+            _ultSplashSweepRt.sizeDelta = new Vector2(260f, 600f);
             _ultSplashSweepRt.localRotation = Quaternion.Euler(0f, 0f, -18f);
             var swImg = sweepGo.AddComponent<Image>();
             swImg.sprite = _gradCenterFadeSpr;
@@ -1154,10 +1172,10 @@ namespace MagicalGirl2D
             AddBandLine(_ultSplashBandRt, 0f, 6f, new Color(1f, 0.88f, 0.34f));
 
             // Right-aligned dramatic skill typography
-            var eyebrow = CreateOutlinedText(_ultSplashBandRt, "Eyebrow", "★  PUPPETEER ORIGIN ART  ·  오의 해방  ★", 22, TextAnchor.MiddleRight, new Color(0.50f, 0.96f, 1f));
-            eyebrow.fontStyle = FontStyle.Bold;
-            eyebrow.rectTransform.anchorMin = new Vector2(0.46f, 0.68f); eyebrow.rectTransform.anchorMax = new Vector2(0.96f, 0.82f);
-            eyebrow.rectTransform.offsetMin = eyebrow.rectTransform.offsetMax = Vector2.zero;
+            _ultSplashEyebrowTxt = CreateOutlinedText(_ultSplashBandRt, "Eyebrow", "★  PUPPETEER ORIGIN ART  ·  오의 해방  ★", 22, TextAnchor.MiddleRight, new Color(0.50f, 0.96f, 1f));
+            _ultSplashEyebrowTxt.fontStyle = FontStyle.Bold;
+            _ultSplashEyebrowTxt.rectTransform.anchorMin = new Vector2(0.46f, 0.68f); _ultSplashEyebrowTxt.rectTransform.anchorMax = new Vector2(0.96f, 0.82f);
+            _ultSplashEyebrowTxt.rectTransform.offsetMin = _ultSplashEyebrowTxt.rectTransform.offsetMax = Vector2.zero;
 
             _ultSplashTitleTxt = CreateOutlinedText(_ultSplashBandRt, "UltTitle", "STITCH THE SKY!!", 78, TextAnchor.MiddleRight, new Color(1f, 0.93f, 0.52f));
             _ultSplashTitleTxt.fontStyle = FontStyle.BoldAndItalic;
@@ -1663,6 +1681,7 @@ namespace MagicalGirl2D
             _btnPlaqueSpr = LoadSpriteFromResource("UI/ui_btn_ornate");
             _modalFrameSpr = LoadSpriteFromResource("UI/ui_modal_frame");
             _ultimateCutInTex = Resources.Load<Texture2D>("UI/ui_ultimate_cutin");
+            _transformCutInTex = Resources.Load<Texture2D>("UI/ui_transform_cutin");
 
             var wTex = new Texture2D(1, 1, TextureFormat.RGBA32, false);
             wTex.SetPixel(0, 0, Color.white);

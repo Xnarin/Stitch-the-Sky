@@ -64,6 +64,7 @@ namespace MagicalGirl2D
         private AudioClip _clipUltimateClimax;
         private AudioClip _clipVictoryFanfare;
         private AudioClip _clipPlayerDefeat;
+        private AudioClip _clipUltimatePopChime;
 
         private float _tensionTargetVol;
         private float _tensionTargetPitch = 0.88f;
@@ -223,6 +224,13 @@ namespace MagicalGirl2D
         public void PlayUltimateClimax() => PlayVoice(_clipUltimateClimax, 1.0f, 1.0f, ignoreBulletTimePitch: true);
         public void PlayVictoryFanfare() => PlayVoice(_clipVictoryFanfare, 0.96f, 1.0f, ignoreBulletTimePitch: true);
         public void PlayPlayerDefeat() => PlayVoice(_clipPlayerDefeat, 0.98f, 1.0f, ignoreBulletTimePitch: true);
+        public void PlayUltimatePopChime(int step)
+        {
+            // Ascending bright pentatonic "뿅! 뿅! 뿅!" sparkling chime pitches!
+            float[] scale = { 0.85f, 0.95f, 1.06f, 1.19f, 1.33f, 1.50f, 1.68f, 1.88f };
+            float pitch = scale[Mathf.Abs(step) % scale.Length];
+            PlayVoice(_clipUltimatePopChime, 0.68f, pitch, ignoreBulletTimePitch: true);
+        }
 
         private void PlayVoice(AudioClip clip, float volumeScale, float basePitch, bool ignoreBulletTimePitch = false)
         {
@@ -639,6 +647,15 @@ namespace MagicalGirl2D
                     AddKarplusPluck(l, r, mTimes[i] + 0.01f, last ? 0.62f : 0.34f, mourn[i] * 0.5f, 0.996f, 0.18f, -pan);
                 }
             }, reverbMix: 0.48f);
+
+            // 34. Ultimate Pop-Star Chime ("뿅!" sparkly rising pastel bubble-star bell pop!)
+            _clipUltimatePopChime = BuildStereoClip("SFX_UltimatePopChime", 0.24f, (l, r, n) =>
+            {
+                // Cute rising bubble "pyong!" pitch sweep + bright glassy fairy-star sparkle!
+                AddPitchSweepHarmonic(l, r, 0f, 0.11f, 520f, 1480f, 0.44f, 18f, 0.05f);
+                AddFmBell(l, r, 0.012f, 0.20f, 1567.98f, 2.0f, 1.25f, 0.36f, 14f, -0.22f);
+                AddFmBell(l, r, 0.024f, 0.18f, 2349.32f, 2.756f, 0.9f, 0.24f, 16f, 0.22f);
+            }, reverbMix: 0.32f);
         }
 
         // ======================================================================
