@@ -2083,7 +2083,7 @@ namespace MagicalGirl2D
             // BEAT 3: Somber "SILK SEVERED..." Banner lingering over collapsed hero before Retry Modal!
             if (_hud != null)
             {
-                _hud.SetDefeatOverlay(0.76f, true, "✦ SILK SEVERED... ✦", "마법의 실이 끊어져 쓰러졌습니다...");
+                _hud.SetDefeatOverlay(0.76f, true, "★ SILK SEVERED... ★", "마법의 실이 끊어져 쓰러졌습니다...");
             }
 
             yield return new WaitForSecondsRealtime(1.25f);
@@ -2422,7 +2422,7 @@ namespace MagicalGirl2D
             if (_hud != null)
             {
                 _hud.SetUltimateOverlay(0.92f, whiteFlashAlpha: 0.30f);
-                _hud.TriggerUltimateSplash("STITCH THE SKY!!", "인형술사 오의 · 천공의 진(眞) 실결계", 1.15f);
+                _hud.TriggerUltimateSplash("STITCH THE SKY!!", "인형술사 오의 · 천공의 진 실결계", 1.15f);
             }
 
             Vector3 heroCenter = transform.position + new Vector3(0f, 0.65f, 0f);

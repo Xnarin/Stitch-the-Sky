@@ -369,7 +369,7 @@ namespace MagicalGirl2D
             Color accent = cleared ? new Color(1.0f, 0.88f, 0.36f) : new Color(1.0f, 0.30f, 0.48f);
             if (_resultHeaderTxt != null)
             {
-                _resultHeaderTxt.text = cleared ? "✦  STAGE 1 COMPLETE  ✦" : "✦  SILK SEVERED  ✦";
+                _resultHeaderTxt.text = cleared ? "★  STAGE 1 COMPLETE  ★" : "★  SILK SEVERED  ★";
                 _resultHeaderTxt.color = cleared ? new Color(0.56f, 0.96f, 1.0f) : new Color(1.0f, 0.58f, 0.72f);
             }
             if (_resultRankTxt != null)
@@ -570,7 +570,7 @@ namespace MagicalGirl2D
             }
             if (_heroSubStatusTxt != null)
             {
-                string dashStr = _player.AirDashesRemaining > 0 ? "✦ DASH READY" : "○ DASH";
+                string dashStr = _player.AirDashesRemaining > 0 ? "★ DASH READY" : "○ DASH";
                 bool bgmMuted = MagicalGirl2DBgm.Instance != null && MagicalGirl2DBgm.Instance.IsMuted;
                 string bgmStr = bgmMuted ? "[M] BGM OFF" : "♪ [M] BGM";
                 string formStr = _player.IsTransformed ? "MAGICAL FORM" : "NORMAL";
@@ -622,7 +622,7 @@ namespace MagicalGirl2D
                 {
                     if (_bossStaggered) { _bossStateTxt.text = "★ STAGGERED · 2× DAMAGE!!"; _bossStateTxt.color = new Color(1f, 0.90f, 0.36f); }
                     else if (_bossShielded) { _bossStateTxt.text = "◆ BARRIER ACTIVE · 위습 우클릭 투척!"; _bossStateTxt.color = new Color(0.45f, 0.96f, 1f); }
-                    else if (_bossHp01 <= 0.5f) { _bossStateTxt.text = "✦ PHASE 2 · ENRAGED ✦"; _bossStateTxt.color = new Color(1f, 0.42f, 0.58f); }
+                    else if (_bossHp01 <= 0.5f) { _bossStateTxt.text = "★ PHASE 2 · ENRAGED ★"; _bossStateTxt.color = new Color(1f, 0.42f, 0.58f); }
                     else { _bossStateTxt.text = ""; }
                 }
             }
@@ -904,7 +904,7 @@ namespace MagicalGirl2D
             sktRt.offsetMin = sktRt.offsetMax = Vector2.zero;
 
             // Compact subtle status whisper tucked under filigree scrollwork
-            _heroSubStatusTxt = CreateOutlinedText(rt, "HeroSubWhisper", "✦ DASH READY · MAGICAL · ♪ [M] BGM", 15, TextAnchor.MiddleLeft, new Color(0.82f, 0.90f, 1.0f, 0.92f));
+            _heroSubStatusTxt = CreateOutlinedText(rt, "HeroSubWhisper", "★ DASH READY · MAGICAL · ♪ [M] BGM", 15, TextAnchor.MiddleLeft, new Color(0.82f, 0.90f, 1.0f, 0.92f));
             var subRt = _heroSubStatusTxt.rectTransform;
             subRt.anchorMin = new Vector2(0.365f, 0.04f); subRt.anchorMax = new Vector2(1.08f, 0.19f);
             subRt.offsetMin = subRt.offsetMax = Vector2.zero;
@@ -1154,7 +1154,7 @@ namespace MagicalGirl2D
             AddBandLine(_ultSplashBandRt, 0f, 6f, new Color(1f, 0.88f, 0.34f));
 
             // Right-aligned dramatic skill typography
-            var eyebrow = CreateOutlinedText(_ultSplashBandRt, "Eyebrow", "✦  PUPPETEER ORIGIN ART  ·  오의 해방  ✦", 22, TextAnchor.MiddleRight, new Color(0.50f, 0.96f, 1f));
+            var eyebrow = CreateOutlinedText(_ultSplashBandRt, "Eyebrow", "★  PUPPETEER ORIGIN ART  ·  오의 해방  ★", 22, TextAnchor.MiddleRight, new Color(0.50f, 0.96f, 1f));
             eyebrow.fontStyle = FontStyle.Bold;
             eyebrow.rectTransform.anchorMin = new Vector2(0.46f, 0.68f); eyebrow.rectTransform.anchorMax = new Vector2(0.96f, 0.82f);
             eyebrow.rectTransform.offsetMin = eyebrow.rectTransform.offsetMax = Vector2.zero;
@@ -1164,7 +1164,7 @@ namespace MagicalGirl2D
             _ultSplashTitleTxt.rectTransform.anchorMin = new Vector2(0.42f, 0.34f); _ultSplashTitleTxt.rectTransform.anchorMax = new Vector2(0.96f, 0.68f);
             _ultSplashTitleTxt.rectTransform.offsetMin = _ultSplashTitleTxt.rectTransform.offsetMax = Vector2.zero;
 
-            _ultSplashSubTxt = CreateOutlinedText(_ultSplashBandRt, "UltSub", "인형술사 오의 · 천공의 진(眞) 실결계", 30, TextAnchor.MiddleRight, new Color(1f, 0.88f, 0.98f));
+            _ultSplashSubTxt = CreateOutlinedText(_ultSplashBandRt, "UltSub", "인형술사 오의 · 천공의 진 실결계", 30, TextAnchor.MiddleRight, new Color(1f, 0.88f, 0.98f));
             _ultSplashSubTxt.fontStyle = FontStyle.Bold;
             _ultSplashSubTxt.rectTransform.anchorMin = new Vector2(0.46f, 0.16f); _ultSplashSubTxt.rectTransform.anchorMax = new Vector2(0.96f, 0.34f);
             _ultSplashSubTxt.rectTransform.offsetMin = _ultSplashSubTxt.rectTransform.offsetMax = Vector2.zero;
@@ -1289,7 +1289,7 @@ namespace MagicalGirl2D
                 wImg.raycastTarget = false;
             }
 
-            _resultHeaderTxt = CreateOutlinedText(_resultCardRt, "Header", "✦ STAGE 1 COMPLETE ✦", 22, TextAnchor.MiddleCenter, new Color(0.56f, 0.96f, 1f));
+            _resultHeaderTxt = CreateOutlinedText(_resultCardRt, "Header", "★ STAGE 1 COMPLETE ★", 22, TextAnchor.MiddleCenter, new Color(0.56f, 0.96f, 1f));
             _resultHeaderTxt.fontStyle = FontStyle.Bold;
             _resultHeaderTxt.rectTransform.anchorMin = new Vector2(0.14f, 0.74f);
             _resultHeaderTxt.rectTransform.anchorMax = new Vector2(0.86f, 0.81f);
@@ -1317,7 +1317,7 @@ namespace MagicalGirl2D
             _resultDetailsTxt.rectTransform.offsetMin = _resultDetailsTxt.rectTransform.offsetMax = Vector2.zero;
 
             // Painted Ornate Ribbon RETRY Button!
-            CreateOrnateRibbonButton(_resultCardRt, "RetryBtn", "↻  다시 도전", new Vector2(0.5f, 0.175f), new Vector2(360f, 82f), 25,
+            CreateOrnateRibbonButton(_resultCardRt, "RetryBtn", "▶  다시 도전", new Vector2(0.5f, 0.175f), new Vector2(360f, 82f), 25,
                 new Color(1f, 0.96f, 0.82f), () =>
                 {
                     if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayAnchorLatch();
@@ -1414,7 +1414,7 @@ namespace MagicalGirl2D
             img.sprite = _modalFrameSpr;
             img.raycastTarget = false;
 
-            var title = CreateOutlinedText(rt, "Title", "✦  조작 가이드  ✦", 28, TextAnchor.MiddleCenter, new Color(1f, 0.90f, 0.52f));
+            var title = CreateOutlinedText(rt, "Title", "★  조작 가이드  ★", 28, TextAnchor.MiddleCenter, new Color(1f, 0.90f, 0.52f));
             title.fontStyle = FontStyle.Bold;
             title.rectTransform.anchorMin = new Vector2(0.14f, 0.74f);
             title.rectTransform.anchorMax = new Vector2(0.86f, 0.82f);
@@ -1448,7 +1448,7 @@ namespace MagicalGirl2D
                 _controlsCardGroup.gameObject.SetActive(_showControlsOnTitle);
                 _controlsCardGroup.alpha = 0f;
             }
-            if (_controlsBtnTxt != null) _controlsBtnTxt.text = _showControlsOnTitle ? "✕  가이드 닫기" : "조작 가이드";
+            if (_controlsBtnTxt != null) _controlsBtnTxt.text = _showControlsOnTitle ? "×  가이드 닫기" : "조작 가이드";
         }
 
         // ======================================================================
@@ -1651,7 +1651,9 @@ namespace MagicalGirl2D
 
         private void LoadAssetsAndBuildSprites()
         {
-            _uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            // Load bundled open-source Korean Bold TTF so WebGL ALWAYS renders Hangul + English + symbols crisply!
+            _uiFont = Resources.Load<Font>("UI/GameFontKR");
+            if (_uiFont == null) _uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             if (_uiFont == null) _uiFont = Resources.GetBuiltinResource<Font>("Arial.ttf");
 
             _logoSpr = LoadSpriteFromResource("UI/ui_logo_stitch_the_sky");
