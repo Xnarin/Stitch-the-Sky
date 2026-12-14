@@ -2290,19 +2290,23 @@ namespace MagicalGirl2D
         /// <summary>
         /// Phase 3 "고군분투" Abyss Fall Rescue — safely silk-vaults the player back up onto the latest rooftop checkpoint!
         /// </summary>
-        public void RescueToSafeLedge(Vector3 safePos)
+        public void RescueToSafeLedge(Vector3 safePos, string customStatus = null)
         {
             if (_isSwinging || _isShootingWire) StopWireSwing(false);
             if (_isZipping) FinishWireZip(false);
+            _isApproachingHeavy = false;
+            _isDashing = false;
             ReleaseHeldPuppet();
             if (_wireRenderer != null) _wireRenderer.CancelActiveWire();
 
-            transform.position = safePos;
+            transform.position = new Vector3(safePos.x, safePos.y, 0f);
+            _rb.gravityScale = groundGravity;
             _rb.linearVelocity = new Vector2(0f, 3.8f);
             _invincibilityTimer = Mathf.Max(_invincibilityTimer, 1.35f);
             _airDashesRemaining = maxAirDashes;
             _airComboUsedInChain = 0;
-            ShowStatus("심연 추락 (-1 HP)! 체크포인트로 긴급 복귀!");
+            if (_sr != null) { _sr.enabled = true; _sr.color = Color.white; }
+            ShowStatus(string.IsNullOrEmpty(customStatus) ? "심연 추락 (-1 HP)! 체크포인트로 긴급 복귀!" : customStatus);
         }
 
         /// <summary>

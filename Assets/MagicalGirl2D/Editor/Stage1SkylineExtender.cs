@@ -124,9 +124,11 @@ namespace MagicalGirl2D
             abyssGo.transform.SetParent(extRoot.transform, false);
             var hazard = abyssGo.AddComponent<SkylineAbyssHazard>();
             hazard.abyssStartX = 32.1f;
-            hazard.abyssEndX = 103.8f;
+            hazard.abyssEndX = 160.0f;
             hazard.abyssTriggerY = -1.15f;
             hazard.fallDamage = 1;
+            hazard.bossApproachWarpX = 94.0f;
+            hazard.bossMapWarpPos = new Vector3(110.0f, 5.85f, 0f);
 
             // Glowing Crimson-Gold Cliff Caution Curb right at X = +31.5 so the drop-off is 100% unmistakable!
             var cliffCurb = GameObject.CreatePrimitive(PrimitiveType.Cube);
