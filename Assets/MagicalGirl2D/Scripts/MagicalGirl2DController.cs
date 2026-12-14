@@ -284,6 +284,14 @@ namespace MagicalGirl2D
             ReleaseHeldPuppet();
             if (_wireRenderer != null) _wireRenderer.CancelActiveWire();
             _rb.linearVelocity = new Vector2(0f, Mathf.Max(0f, _rb.linearVelocity.y * 0.2f));
+            _wasInAlleyDepth = false;
+            _activeAlley = null;
+            if (currentAngle == ViewAngle.Back || currentAngle == ViewAngle.Back45)
+            {
+                currentAngle = ViewAngle.Angle45;
+                ApplyActiveController(resetToIdle: false);
+                UpdateFacingSprite();
+            }
             _anim.SetTrigger(HashVictory);
             SetPortraitMood("WinkLeft", 4.0f);
             if (_vfx != null)
@@ -1860,10 +1868,26 @@ namespace MagicalGirl2D
                     }
                 }
             }
-            else if (Mathf.Abs(transform.position.z) > 0.005f)
+            else
             {
-                float nz = Mathf.MoveTowards(transform.position.z, 0f, Time.deltaTime * 6f);
-                transform.position = new Vector3(transform.position.x, transform.position.y, nz);
+                if (Mathf.Abs(transform.position.z) > 0.005f)
+                {
+                    float nz = Mathf.MoveTowards(transform.position.z, 0f, Time.deltaTime * 6f);
+                    transform.position = new Vector3(transform.position.x, transform.position.y, nz);
+                }
+                if (_wasInAlleyDepth || currentAngle == ViewAngle.Back || currentAngle == ViewAngle.Back45)
+                {
+                    _wasInAlleyDepth = false;
+                    ViewAngle restore = (_savedStreetAngle == ViewAngle.Back || _savedStreetAngle == ViewAngle.Back45)
+                        ? ViewAngle.Angle45
+                        : _savedStreetAngle;
+                    if (currentAngle != restore)
+                    {
+                        currentAngle = restore;
+                        ApplyActiveController(resetToIdle: false);
+                        UpdateFacingSprite();
+                    }
+                }
             }
 
             return moveZInput;
@@ -2306,6 +2330,13 @@ namespace MagicalGirl2D
             _airDashesRemaining = maxAirDashes;
             _airComboUsedInChain = 0;
             if (_sr != null) { _sr.enabled = true; _sr.color = Color.white; }
+            _wasInAlleyDepth = false;
+            if (currentAngle == ViewAngle.Back || currentAngle == ViewAngle.Back45)
+            {
+                currentAngle = ViewAngle.Angle45;
+                ApplyActiveController(resetToIdle: false);
+                UpdateFacingSprite();
+            }
             ShowStatus(string.IsNullOrEmpty(customStatus) ? "심연 추락 (-1 HP)! 체크포인트로 긴급 복귀!" : customStatus);
         }
 
@@ -2341,12 +2372,23 @@ namespace MagicalGirl2D
             _airDashesRemaining = maxAirDashes;
             _airComboUsedInChain = 0;
             _invincibilityTimer = 0.8f;
-            if (_sr != null) _sr.color = Color.white;
+            if (_sr != null) { _sr.enabled = true; _sr.color = Color.white; }
             if (_anim != null) _anim.speed = 1f;
             if (_bgm != null) _bgm.SetSlowMoDuck(false);
             if (_hud != null) _hud.SetDefeatOverlay(0f, false);
             if (_camCtrl != null) _camCtrl.SetUltimateZoomOut(false);
-            transform.position = startPos;
+            if (_depthFootRingSr != null) _depthFootRingSr.gameObject.SetActive(false);
+
+            // Restore clean street-facing 2.5D orientation (never stay stuck facing W/Back after Boss Phase 2 clear!)
+            _activeAlley = null;
+            _wasInAlleyDepth = false;
+            _savedStreetAngle = ViewAngle.Angle45;
+            currentAngle = ViewAngle.Angle45;
+            _facingRight = true;
+            ApplyActiveController(resetToIdle: true);
+            UpdateFacingSprite();
+
+            transform.position = new Vector3(startPos.x, startPos.y, 0f);
             _rb.gravityScale = groundGravity;
             _rb.linearVelocity = Vector2.zero;
             _anim.Play("Idle", 0, 0f);
