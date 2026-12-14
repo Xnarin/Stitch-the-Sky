@@ -3214,7 +3214,7 @@ namespace MagicalGirl2D
                     "Surprised" => portraitBeforeSurprised ?? portraitBeforeDefault,
                     "Sad" => portraitBeforeSad ?? portraitBeforeDefault,
                     "SparkleStar" => portraitBeforeSparkle ?? portraitBeforeDefault,
-                    "WinkLeft" => portraitBeforeWink ?? portraitBeforeDefault,
+                    "WinkLeft" => portraitBeforeSparkle ?? portraitBeforeHappy ?? portraitBeforeDefault,
                     _ => portraitBeforeDefault
                 };
             }
@@ -3225,7 +3225,7 @@ namespace MagicalGirl2D
                 "Surprised" => portraitAfterSurprised ?? portraitAfterDefault,
                 "Sad" => portraitAfterSad ?? portraitAfterDefault,
                 "SparkleStar" => portraitAfterSparkle ?? portraitAfterDefault,
-                "WinkLeft" => portraitAfterWink ?? portraitAfterDefault,
+                "WinkLeft" => portraitAfterSparkle ?? portraitAfterHappy ?? portraitAfterDefault,
                 _ => portraitAfterDefault
             };
         }
@@ -3249,7 +3249,7 @@ namespace MagicalGirl2D
                     "Surprised" => portraitBeforeSurprised ?? portraitBeforeDefault,
                     "Sad" => portraitBeforeSad ?? portraitBeforeDefault,
                     "SparkleStar" => portraitBeforeSparkle ?? portraitBeforeDefault,
-                    "WinkLeft" => portraitBeforeWink ?? portraitBeforeDefault,
+                    "WinkLeft" => portraitBeforeSparkle ?? portraitBeforeHappy ?? portraitBeforeDefault,
                     _ => portraitBeforeDefault
                 };
             }
@@ -3260,7 +3260,7 @@ namespace MagicalGirl2D
                 "Surprised" => portraitAfterSurprised ?? portraitAfterDefault,
                 "Sad" => portraitAfterSad ?? portraitAfterDefault,
                 "SparkleStar" => portraitAfterSparkle ?? portraitAfterDefault,
-                "WinkLeft" => portraitAfterWink ?? portraitAfterDefault,
+                "WinkLeft" => portraitAfterSparkle ?? portraitAfterHappy ?? portraitAfterDefault,
                 _ => portraitAfterDefault
             };
         }

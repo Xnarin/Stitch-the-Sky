@@ -208,7 +208,44 @@ namespace MagicalGirl2D
             CreateHangingNeonSign(decksRoot.transform, "PrologueSign_C3", new Vector3(-72.0f, 7.4f, 5.1f), signCoral, metalMat, 1.22f);
 
             // ==================================================================
-            // 7. DEDICATED PROLOGUE TRAINING DUMMIES (Inactive until Steps 04A & 04B!)
+            // 6B. DEDICATED PROLOGUE 2.5D 3-LANE PRACTICE ZONE (X = -86 .. -70, Z = 0 / 2.2 / 4.4)
+            //     Dormant until Step 06 (2.5D 3-Lane), then awakens with 2.5D camera tilt + Depth Radar!
+            // ==================================================================
+            var depthGo = new GameObject("Prologue_25D_3LaneZone");
+            depthGo.transform.SetParent(root.transform, false);
+            var depthZone = depthGo.AddComponent<AlleyDepthZone>();
+            depthZone.isActiveZone = false;
+            depthZone.isThreeLaneArena = true;
+            depthZone.lockHorizontalWallsWhenDeep = false;
+            depthZone.minX = -86.5f;
+            depthZone.maxX = -69.5f;
+            depthZone.minZ = 0.0f;
+            depthZone.maxZ = 4.4f;
+            depthZone.maxAllowedY = 12.0f;
+            depthZone.deckFloorY = 2.62f;
+            depthZone.laneZs = new float[] { 0.0f, 2.2f, 4.4f };
+            depthZone.autoShiftOnHorizontalEntry = true;
+            depthZone.alleyCameraYawDeg = -16f;
+            depthZone.alleyCameraPitchDeg = 15.5f;
+            depthZone.alleyCameraDistance = 10.4f;
+            depthZone.alleyCameraFov = 38f;
+
+            // Subtle glowing 3-lane floor strips (FRONT=Cyan, MID=Gold, BACK=Pink) on Deck C right wing!
+            float[] laneZs = { 0.0f, 2.2f, 4.4f };
+            Material[] laneMats = { neonCyanMat, neonGoldMat, neonPinkMat };
+            for (int l = 0; l < 3; l++)
+            {
+                var strip = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                strip.name = $"PrologueLaneStrip_{l}";
+                UnityEngine.Object.DestroyImmediate(strip.GetComponent<Collider>());
+                strip.transform.SetParent(depthGo.transform, false);
+                strip.transform.position = new Vector3(-78.0f, 2.63f, laneZs[l]);
+                strip.transform.localScale = new Vector3(15.5f, 0.025f, 0.14f);
+                strip.GetComponent<MeshRenderer>().sharedMaterial = laneMats[l];
+            }
+
+            // ==================================================================
+            // 7. DEDICATED PROLOGUE TRAINING DUMMIES (Inactive until Steps 04A, 04B, 07!)
             // ==================================================================
             var enemySprites = FindExistingEnemySprites();
             var dummiesRoot = new GameObject("PrologueTrainingDummies");
@@ -218,6 +255,10 @@ namespace MagicalGirl2D
                 hp: 4, litSpriteMat, enemySprites);
             CreatePrologueDummy(dummiesRoot.transform, "Prologue_CaptureDummy_02", new Vector3(-89.5f, 4.3f, 0f),
                 hp: 4, litSpriteMat, enemySprites);
+            CreatePrologueDummy(dummiesRoot.transform, "Prologue_UltDummy_01", new Vector3(-76.5f, 4.4f, 0f),
+                hp: 6, litSpriteMat, enemySprites);
+            CreatePrologueDummy(dummiesRoot.transform, "Prologue_UltDummy_02", new Vector3(-73.0f, 4.6f, 0f),
+                hp: 6, litSpriteMat, enemySprites);
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);

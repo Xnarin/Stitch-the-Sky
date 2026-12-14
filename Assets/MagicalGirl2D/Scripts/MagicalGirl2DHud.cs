@@ -33,6 +33,11 @@ namespace MagicalGirl2D
         private Sprite _bossFrameSpr;
         private Sprite _btnPlaqueSpr;
         private Sprite _modalFrameSpr;
+        private Sprite _vnPanelSpr;
+        private Sprite _vnNameplateSpr;
+        private Sprite _vnNextBadgeSpr;
+        private RectTransform _dialoguePortraitRt;
+        private RectTransform _dialogueNextBadgeRt;
         private Texture2D _ultimateCutInTex;
         private Texture2D _transformCutInTex;
         private Text _ultSplashEyebrowTxt;
@@ -339,6 +344,7 @@ namespace MagicalGirl2D
             if (_dialoguePortraitImg != null && _player != null)
             {
                 Texture2D tex = _player.GetStoryPortrait(line.mood);
+                if (tex != null) tex.filterMode = FilterMode.Point;
                 _dialoguePortraitImg.texture = tex;
                 _dialoguePortraitImg.gameObject.SetActive(tex != null);
             }
@@ -1020,12 +1026,23 @@ namespace MagicalGirl2D
                     _vnCharProgress = Mathf.Min(full.Length, _vnCharProgress + dt * 44f);
                     int shown = Mathf.Clamp(Mathf.FloorToInt(_vnCharProgress), 0, full.Length);
                     if (_dialogueBodyTxt != null) _dialogueBodyTxt.text = full.Substring(0, shown);
+                    if (_dialoguePortraitRt != null)
+                    {
+                        // Gentle Dave-the-Diver style character bounce while typing!
+                        float talkBob = (shown < full.Length) ? Mathf.Abs(Mathf.Sin(t * 16f)) * 5.5f : Mathf.Sin(t * 2.4f) * 2.2f;
+                        _dialoguePortraitRt.anchoredPosition = new Vector2(18f, 34f + talkBob);
+                    }
                     if (_dialogueNextHintTxt != null)
                     {
                         bool done = shown >= full.Length;
-                        float blink = done ? (0.48f + 0.52f * Mathf.Sin(t * 6.8f)) : 0.35f;
-                        _dialogueNextHintTxt.color = new Color(0.45f, 0.98f, 1f, blink);
-                        _dialogueNextHintTxt.text = done ? "▼  [SPACE / 클릭] 계속" : "…";
+                        float blink = done ? (0.62f + 0.38f * Mathf.Sin(t * 6.5f)) : 0.35f;
+                        _dialogueNextHintTxt.color = new Color(0.92f, 0.98f, 1f, blink);
+                        _dialogueNextHintTxt.text = done ? "▼" : "…";
+                        if (_dialogueNextBadgeRt != null)
+                        {
+                            float nudge = done ? Mathf.Sin(t * 6.5f) * 2.5f : 0f;
+                            _dialogueNextBadgeRt.anchoredPosition = new Vector2(-58f, 22f + nudge);
+                        }
                     }
                     if (_vnLineLockTimer <= 0f && Keyboard.current != null &&
                         (Keyboard.current.spaceKey.wasPressedThisFrame || Keyboard.current.enterKey.wasPressedThisFrame))
@@ -1905,7 +1922,7 @@ namespace MagicalGirl2D
         }
 
         // ----------------------------------------------------------------------
-        // MAPLESTORY / LATALE-STYLE VISUAL NOVEL CUTSCENE DIALOGUE BOX
+        // DAVE THE DIVER × NEON CYBER SLANTED DIALOGUE BOX (Pop-Out Pixel Bust + Gold Nameplate!)
         // ----------------------------------------------------------------------
         private void BuildPrologueDialogueBar(RectTransform parent)
         {
@@ -1913,119 +1930,110 @@ namespace MagicalGirl2D
             var rt = go.GetComponent<RectTransform>();
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f);
             rt.pivot = new Vector2(0.5f, 0f);
-            rt.anchoredPosition = new Vector2(0f, 34f);
-            rt.sizeDelta = new Vector2(960f, 174f);
+            rt.anchoredPosition = new Vector2(0f, 24f);
+            rt.sizeDelta = new Vector2(1340f, 214f);
             _dialogueGroup = go.AddComponent<CanvasGroup>();
             _dialogueGroup.blocksRaycasts = true;
             _dialogueGroup.interactable = true;
             _dialogueGroup.alpha = 0f;
 
-            var outer = go.AddComponent<Image>();
-            outer.sprite = _whiteSpr;
-            outer.color = new Color(0.04f, 0.02f, 0.10f, 0.96f);
-            outer.raycastTarget = true;
+            // Invisible full-hit area so clicking anywhere on the dialogue bar advances cleanly!
+            var hitArea = go.AddComponent<Image>();
+            hitArea.sprite = _whiteSpr;
+            hitArea.color = new Color(0f, 0f, 0f, 0f);
+            hitArea.raycastTarget = true;
 
-            // Clicking anywhere on the VN box advances dialogue!
             var clickBtn = go.AddComponent<Button>();
             clickBtn.transition = Selectable.Transition.None;
             clickBtn.onClick.AddListener(AdvanceVnLine);
 
-            var rim = CreateUiObject("Rim", rt);
-            var rRt = rim.GetComponent<RectTransform>();
-            rRt.anchorMin = Vector2.zero; rRt.anchorMax = Vector2.one;
-            rRt.offsetMin = new Vector2(3f, 3f); rRt.offsetMax = new Vector2(-3f, -3f);
-            var rImg = rim.AddComponent<Image>();
-            rImg.sprite = _whiteSpr;
-            rImg.color = new Color(1.0f, 0.28f, 0.76f, 0.90f);
-            rImg.raycastTarget = false;
+            // 1. Slanted Translucent Cyber-Teal Glass Dialogue Bar (shifted right behind the pop-out bust!)
+            var panelGo = CreateUiObject("SlantedGlassPanel", rt);
+            var panRt = panelGo.GetComponent<RectTransform>();
+            panRt.anchorMin = panRt.anchorMax = new Vector2(0f, 0f);
+            panRt.pivot = new Vector2(0f, 0f);
+            panRt.anchoredPosition = new Vector2(168f, 12f);
+            panRt.sizeDelta = new Vector2(1160f, 204f);
+            var panImg = panelGo.AddComponent<Image>();
+            panImg.sprite = _vnPanelSpr ?? _whiteSpr;
+            panImg.color = _vnPanelSpr != null ? Color.white : new Color(0.04f, 0.12f, 0.24f, 0.90f);
+            panImg.raycastTarget = false;
 
-            var inner = CreateUiObject("Inner", rt);
-            var inRt = inner.GetComponent<RectTransform>();
-            inRt.anchorMin = Vector2.zero; inRt.anchorMax = Vector2.one;
-            inRt.offsetMin = new Vector2(6f, 6f); inRt.offsetMax = new Vector2(-6f, -6f);
-            var inImg = inner.AddComponent<Image>();
-            inImg.sprite = _whiteSpr;
-            inImg.color = new Color(0.06f, 0.04f, 0.16f, 0.96f);
-            inImg.raycastTarget = false;
-
-            // Glowing Cyan Accent Strip along top edge
-            var topStrip = CreateUiObject("TopNeonLine", rt);
-            var tsRt = topStrip.GetComponent<RectTransform>();
-            tsRt.anchorMin = new Vector2(0f, 1f); tsRt.anchorMax = new Vector2(1f, 1f);
-            tsRt.offsetMin = new Vector2(6f, -9f); tsRt.offsetMax = new Vector2(-6f, -6f);
-            var tsImg = topStrip.AddComponent<Image>();
-            tsImg.sprite = _whiteSpr;
-            tsImg.color = new Color(0.18f, 0.96f, 1f, 0.92f);
-            tsImg.raycastTarget = false;
-
-            // Expressive 3D-Chibi Portrait Frame (Left)
-            var pFrame = CreateUiObject("PortraitFrame", rt);
-            var pfRt = pFrame.GetComponent<RectTransform>();
-            pfRt.anchorMin = pfRt.anchorMax = new Vector2(0f, 0.5f);
-            pfRt.pivot = new Vector2(0f, 0.5f);
-            pfRt.anchoredPosition = new Vector2(20f, 0f);
-            pfRt.sizeDelta = new Vector2(134f, 134f);
-            var pfImg = pFrame.AddComponent<Image>();
-            pfImg.sprite = _whiteSpr;
-            pfImg.color = new Color(0.16f, 0.94f, 1f, 0.85f);
-            pfImg.raycastTarget = false;
-
-            var pBg = CreateUiObject("PortraitBg", pfRt);
-            var pbRt = pBg.GetComponent<RectTransform>();
-            pbRt.anchorMin = Vector2.zero; pbRt.anchorMax = Vector2.one;
-            pbRt.offsetMin = new Vector2(3f, 3f); pbRt.offsetMax = new Vector2(-3f, -3f);
-            var pbImg = pBg.AddComponent<Image>();
-            pbImg.sprite = _whiteSpr;
-            pbImg.color = new Color(0.09f, 0.06f, 0.22f, 0.98f);
-            pbImg.raycastTarget = false;
-
-            var portGo = CreateUiObject("DialoguePortrait", pbRt);
-            StretchFull(portGo);
+            // 2. Large Transparent Pixel Bust-Up Portrait POPPING OUT ABOVE THE LEFT EDGE!
+            var portGo = CreateUiObject("DialoguePortrait", rt);
+            _dialoguePortraitRt = portGo.GetComponent<RectTransform>();
+            _dialoguePortraitRt.anchorMin = _dialoguePortraitRt.anchorMax = new Vector2(0f, 0f);
+            _dialoguePortraitRt.pivot = new Vector2(0f, 0f);
+            _dialoguePortraitRt.anchoredPosition = new Vector2(18f, 34f);
+            _dialoguePortraitRt.sizeDelta = new Vector2(308f, 308f);
             _dialoguePortraitImg = portGo.AddComponent<RawImage>();
+            // Flip horizontally so she faces RIGHT directly toward the dialogue text (just like Dave!)
+            _dialoguePortraitImg.uvRect = new Rect(1f, 0f, -1f, 1f);
             _dialoguePortraitImg.raycastTarget = false;
 
-            // Step Tag Pill (e.g. "01 · 순찰 시작")
-            var pill = CreateUiObject("StepPill", rt);
-            var pillRt = pill.GetComponent<RectTransform>();
-            pillRt.anchorMin = pillRt.anchorMax = new Vector2(0f, 1f);
-            pillRt.pivot = new Vector2(0f, 1f);
-            pillRt.anchoredPosition = new Vector2(174f, -18f);
-            pillRt.sizeDelta = new Vector2(210f, 28f);
-            var pillImg = pill.AddComponent<Image>();
-            pillImg.sprite = _whiteSpr;
-            pillImg.color = new Color(1.0f, 0.22f, 0.68f, 0.88f);
-            pillImg.raycastTarget = false;
+            // 3. Dave the Diver-Style Warm Cream-Gold Chamfered Nameplate sitting right under her bust!
+            var nameGo = CreateUiObject("GoldNameplate", rt);
+            var nRt = nameGo.GetComponent<RectTransform>();
+            nRt.anchorMin = nRt.anchorMax = new Vector2(0f, 0f);
+            nRt.pivot = new Vector2(0f, 0f);
+            nRt.anchoredPosition = new Vector2(16f, 0f);
+            nRt.sizeDelta = new Vector2(310f, 56f);
+            var nImg = nameGo.AddComponent<Image>();
+            nImg.sprite = _vnNameplateSpr ?? _whiteSpr;
+            nImg.color = _vnNameplateSpr != null ? Color.white : new Color(0.95f, 0.84f, 0.52f, 1f);
+            nImg.raycastTarget = false;
 
-            _dialogueStepTagTxt = CreateOutlinedText(pillRt, "StepTagTxt", "01 · 순찰 시작", 15, TextAnchor.MiddleCenter, Color.white);
-            _dialogueStepTagTxt.fontStyle = FontStyle.Bold;
-            StretchFull(_dialogueStepTagTxt.gameObject);
-
-            // Speaker Name right beside the Step Pill
-            _dialogueSpeakerTxt = CreateOutlinedText(rt, "Speaker", "유나", 20, TextAnchor.MiddleLeft, new Color(0.42f, 0.98f, 1f));
+            // Crisp dark-brown/espresso bold speaker name on the bright cream-gold nameplate
+            var spGo = CreateUiObject("Speaker", nRt);
+            StretchFull(spGo);
+            _dialogueSpeakerTxt = spGo.AddComponent<Text>();
+            _dialogueSpeakerTxt.font = _uiFont;
+            _dialogueSpeakerTxt.text = "유나";
+            _dialogueSpeakerTxt.fontSize = 23;
             _dialogueSpeakerTxt.fontStyle = FontStyle.Bold;
-            _dialogueSpeakerTxt.rectTransform.anchorMin = new Vector2(0f, 1f);
-            _dialogueSpeakerTxt.rectTransform.anchorMax = new Vector2(1f, 1f);
-            _dialogueSpeakerTxt.rectTransform.pivot = new Vector2(0f, 1f);
-            _dialogueSpeakerTxt.rectTransform.anchoredPosition = new Vector2(400f, -18f);
-            _dialogueSpeakerTxt.rectTransform.sizeDelta = new Vector2(-430f, 28f);
+            _dialogueSpeakerTxt.alignment = TextAnchor.MiddleCenter;
+            _dialogueSpeakerTxt.color = new Color(0.18f, 0.13f, 0.08f, 1f);
+            _dialogueSpeakerTxt.raycastTarget = false;
 
-            // Main VN Dialogue Line
-            _dialogueBodyTxt = CreateOutlinedText(rt, "Body", "", 24, TextAnchor.UpperLeft, new Color(0.98f, 0.98f, 1f));
-            _dialogueBodyTxt.lineSpacing = 1.32f;
+            // 4. Subtle Step Tag tucked cleanly at top-right inside the slanted bar
+            _dialogueStepTagTxt = CreateOutlinedText(panRt, "StepTagTxt", "01 · 순찰 시작", 15, TextAnchor.MiddleRight, new Color(0.42f, 0.94f, 1f, 0.86f));
+            _dialogueStepTagTxt.fontStyle = FontStyle.Bold;
+            _dialogueStepTagTxt.rectTransform.anchorMin = new Vector2(0.55f, 1f);
+            _dialogueStepTagTxt.rectTransform.anchorMax = new Vector2(1f, 1f);
+            _dialogueStepTagTxt.rectTransform.pivot = new Vector2(1f, 1f);
+            _dialogueStepTagTxt.rectTransform.anchoredPosition = new Vector2(-68f, -18f);
+            _dialogueStepTagTxt.rectTransform.sizeDelta = new Vector2(0f, 26f);
+
+            // 5. Clean Airy White Pixel Dialogue Text (generous padding right of bust!)
+            _dialogueBodyTxt = CreateOutlinedText(panRt, "Body", "", 27, TextAnchor.UpperLeft, new Color(0.97f, 0.99f, 1f));
+            _dialogueBodyTxt.lineSpacing = 1.42f;
             _dialogueBodyTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
             _dialogueBodyTxt.rectTransform.anchorMin = new Vector2(0f, 0f);
             _dialogueBodyTxt.rectTransform.anchorMax = new Vector2(1f, 1f);
-            _dialogueBodyTxt.rectTransform.offsetMin = new Vector2(176f, 38f);
-            _dialogueBodyTxt.rectTransform.offsetMax = new Vector2(-28f, -56f);
+            _dialogueBodyTxt.rectTransform.offsetMin = new Vector2(198f, 34f);
+            _dialogueBodyTxt.rectTransform.offsetMax = new Vector2(-108f, -44f);
 
-            // Blinking Next Indicator (Bottom-Right inside VN Box)
-            _dialogueNextHintTxt = CreateOutlinedText(rt, "NextHint", "▼  [SPACE / 클릭] 계속", 15, TextAnchor.MiddleRight, new Color(0.45f, 0.98f, 1f));
+            // 6. Minimalist Circular Key Prompt Badge (bottom-right corner, exact Dave the Diver feel!)
+            var badgeGo = CreateUiObject("NextCircleBadge", panRt);
+            _dialogueNextBadgeRt = badgeGo.GetComponent<RectTransform>();
+            _dialogueNextBadgeRt.anchorMin = _dialogueNextBadgeRt.anchorMax = new Vector2(1f, 0f);
+            _dialogueNextBadgeRt.pivot = new Vector2(0.5f, 0.5f);
+            _dialogueNextBadgeRt.anchoredPosition = new Vector2(-58f, 22f);
+            _dialogueNextBadgeRt.sizeDelta = new Vector2(46f, 46f);
+            var bImg = badgeGo.AddComponent<Image>();
+            bImg.sprite = _vnNextBadgeSpr ?? _circleSpr;
+            bImg.color = Color.white;
+            bImg.raycastTarget = false;
+
+            _dialogueNextHintTxt = CreateOutlinedText(_dialogueNextBadgeRt, "NextHint", "▼", 18, TextAnchor.MiddleCenter, new Color(0.92f, 0.98f, 1f));
             _dialogueNextHintTxt.fontStyle = FontStyle.Bold;
-            _dialogueNextHintTxt.rectTransform.anchorMin = new Vector2(0.55f, 0f);
-            _dialogueNextHintTxt.rectTransform.anchorMax = new Vector2(1f, 0f);
-            _dialogueNextHintTxt.rectTransform.pivot = new Vector2(1f, 0f);
-            _dialogueNextHintTxt.rectTransform.anchoredPosition = new Vector2(-24f, 12f);
-            _dialogueNextHintTxt.rectTransform.sizeDelta = new Vector2(0f, 26f);
+            StretchFull(_dialogueNextHintTxt.gameObject);
+
+            var spHint = CreateOutlinedText(panRt, "SpaceSubHint", "SPACE", 12, TextAnchor.MiddleRight, new Color(0.65f, 0.86f, 0.96f, 0.72f));
+            spHint.rectTransform.anchorMin = spHint.rectTransform.anchorMax = new Vector2(1f, 0f);
+            spHint.rectTransform.pivot = new Vector2(1f, 0.5f);
+            spHint.rectTransform.anchoredPosition = new Vector2(-90f, 22f);
+            spHint.rectTransform.sizeDelta = new Vector2(72f, 22f);
 
             go.SetActive(false);
         }
@@ -2914,6 +2922,9 @@ namespace MagicalGirl2D
             _bossFrameSpr = LoadSpriteFromResource("UI/ui_hud_boss_frame", pointFilter: true);
             _btnPlaqueSpr = LoadSpriteFromResource("UI/ui_btn_ornate", pointFilter: true);
             _modalFrameSpr = LoadSpriteFromResource("UI/ui_modal_frame", pointFilter: true);
+            _vnPanelSpr = LoadSpriteFromResource("UI/ui_vn_slanted_panel", pointFilter: false);
+            _vnNameplateSpr = LoadSpriteFromResource("UI/ui_vn_nameplate_gold", pointFilter: false);
+            _vnNextBadgeSpr = LoadSpriteFromResource("UI/ui_vn_next_badge", pointFilter: false);
             _ultimateCutInTex = Resources.Load<Texture2D>("UI/ui_ultimate_cutin");
             if (_ultimateCutInTex != null) _ultimateCutInTex.filterMode = FilterMode.Point;
             _transformCutInTex = Resources.Load<Texture2D>("UI/ui_transform_cutin");
