@@ -11,7 +11,7 @@ namespace MagicalGirl2D
     /// - Soft-saturated (tanh) cinematic sub-bass punch for finishers, heavy hits, ricochet, and Puppet Crash
     /// - 6-voice AudioSource pool so overlapping SFX never corrupt each other's pitch!
     /// </summary>
-    public class MagicalGirl2DAudio : MonoBehaviour
+    public partial class MagicalGirl2DAudio : MonoBehaviour
     {
         public static MagicalGirl2DAudio Instance { get; private set; }
 
@@ -109,6 +109,7 @@ namespace MagicalGirl2D
             _tensionSource.volume = 0f;
 
             BuildAllClips();
+            BuildVoices();
             _tensionSource.clip = _clipTensionLoop;
         }
 

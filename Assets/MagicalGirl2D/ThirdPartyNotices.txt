@@ -1,0 +1,4 @@
+ParryLightning.png
+Radial lightning effect by 13rice, pixelated_tilesheet.png (unmodified)
+https://opengameart.org/content/radial-lightning-effect
+CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/

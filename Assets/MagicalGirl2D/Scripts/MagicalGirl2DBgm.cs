@@ -87,6 +87,7 @@ namespace MagicalGirl2D
             return src;
         }
 
+        public bool CurtainClosed { get; set; }
         public void SetBossTrack(bool bossActive)
         {
             _bossMixTarget = bossActive ? 1f : 0f;
@@ -119,7 +120,7 @@ namespace MagicalGirl2D
         private void ApplyVolumes()
         {
             if (_normalSource == null || _bossSource == null) return;
-            float master = muteBgm ? 0f : (bgmVolume * _duckScale);
+            float master = muteBgm || CurtainClosed ? 0f : (bgmVolume * _duckScale);
             _normalSource.volume = master * (1f - _bossMixCurrent);
             _bossSource.volume = master * _bossMixCurrent;
         }

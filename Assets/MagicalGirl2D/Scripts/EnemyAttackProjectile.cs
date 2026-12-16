@@ -16,6 +16,48 @@ namespace MagicalGirl2D
         private static Sprite _orbSprite;
         private static Sprite _orbHaloSprite;
 
+        private bool _needle;
+        static Sprite spindle, garnet;
+
+        // A ruby in a stepped gold setting. The rain variant tapers into a silver needle.
+        static Sprite CutGem(bool needle)
+        {
+            var tex=new Texture2D(33,65,TextureFormat.RGBA32,false){filterMode=FilterMode.Point};
+            for(int y=0;y<65;y++) for(int x=0;x<33;x++)
+            {
+                int dx=Mathf.Abs(x-16);
+                int dy=Mathf.Abs(y-(needle?42:32));
+                int facet=dx*2+dy;
+                Color c=Color.clear;
+                if(needle && y<40 && dx<=1+y/9)
+                    c=x==16 ? Color.white : x<16 ? new Color(.63f,.7f,1) : new Color(.43f,.12f,.37f);
+                if(facet<24 || (dy<3 && dx+dy<=16))
+                {
+                    c=facet>20 ? new Color(.26f,.018f,.12f) : facet>15 ? new Color(1,.73f,.26f) :
+                        facet<7 ? new Color(1,.97f,.78f) : x<16 ? new Color(1,.15f,.28f) : new Color(.75f,.02f,.18f);
+                }
+                tex.SetPixel(x,y,c);
+            }
+            tex.Apply();
+            return Sprite.Create(tex,new Rect(0,0,33,65),new Vector2(.5f,.5f),needle?39:57);
+        }
+
+        public void MarkGarnet()
+        {
+            if(!garnet) garnet=CutGem(false);
+            _sr.sprite=garnet;
+            _haloTransform.GetComponent<SpriteRenderer>().color=new Color(1,.42f,.12f,.82f);
+        }
+
+        public void MarkNeedle()
+        {
+            _needle = true;
+            transform.position=_spawnOrigin;
+            if(!spindle) spindle=CutGem(true);
+            _sr.sprite=spindle;
+            _haloTransform.gameObject.SetActive(false);
+        }
+
         private Vector2 _velocity;
         private Vector3 _spawnOrigin;
         private float _maxRange;
@@ -49,6 +91,7 @@ namespace MagicalGirl2D
             {
                 var p = ActiveProjectiles[i];
                 if (p == null) { ActiveProjectiles.RemoveAt(i); continue; }
+                if(p._needle && Mathf.Abs(p.transform.position.z-slashCenter.z)>1.1f) continue;
                 Vector2 delta = (Vector2)(p.transform.position - slashCenter);
                 if (delta.sqrMagnitude <= r2)
                 {
@@ -70,7 +113,7 @@ namespace MagicalGirl2D
 
         private void Init(Vector3 origin, Vector2 dir, float speed, float lifetime, float hitRadius, float dodgeRadius, float maxRange)
         {
-            _spawnOrigin = new Vector3(origin.x, origin.y, 0f);
+            _spawnOrigin = origin;
             _maxRange = Mathf.Max(2.0f, maxRange);
             _velocity = (dir.sqrMagnitude > 0.001f ? dir.normalized : Vector2.left) * speed;
             _lifeRemaining = lifetime;
@@ -134,9 +177,10 @@ namespace MagicalGirl2D
                 return;
             }
             float pulse = 1.0f + 0.14f * Mathf.Sin(Time.time * 18f);
-            transform.localScale = Vector3.one * pulse;
+            transform.localScale = _needle ? Vector3.one : Vector3.one * pulse;
             float camYaw = Camera.main != null ? Camera.main.transform.eulerAngles.y : 0f;
-            transform.rotation = Quaternion.Euler(0f, camYaw, Time.time * 280f);
+            float angle = _needle ? Mathf.Atan2(_velocity.x,-_velocity.y)*Mathf.Rad2Deg : Time.time*280f;
+            transform.rotation = Quaternion.Euler(0f, camYaw, angle);
             if (_haloTransform != null)
             {
                 _haloTransform.localRotation = Quaternion.Euler(0f, 0f, -Time.time * 420f);
@@ -157,6 +201,7 @@ namespace MagicalGirl2D
             if (_player == null) _player = FindAnyObjectByType<MagicalGirl2DController>();
             if (_player == null || !_player.IsAlive) return;
 
+            if(_needle && Mathf.Abs(_player.transform.position.z-transform.position.z)>1.1f) return;
             Vector2 playerCenter = (Vector2)_player.transform.position + new Vector2(0f, 0.56f);
             Vector2 toPlayer = playerCenter - (Vector2)transform.position;
             float dist = toPlayer.magnitude;
@@ -196,6 +241,7 @@ namespace MagicalGirl2D
         {
             if (MagicalGirl2DVfx.Instance != null)
             {
+                MagicalGirl2DVfx.Instance.StarBreak(transform.position,true);
                 MagicalGirl2DVfx.Instance.SpawnHitSparks(transform.position, -_velocity.normalized, false, true);
                 MagicalGirl2DVfx.Instance.SpawnImpactStar(transform.position, new Color(0.55f, 0.96f, 1f, 1f), 1.85f, 0.20f);
                 MagicalGirl2DVfx.Instance.SpawnShockwaveRing(transform.position, new Color(0.68f, 0.96f, 1f, 1f), 1.65f, 0.20f);

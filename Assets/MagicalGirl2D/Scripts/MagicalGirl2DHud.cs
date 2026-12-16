@@ -326,6 +326,7 @@ namespace MagicalGirl2D
 
         public void StopVnSequence()
         {
+            if (MagicalGirl2DAudio.Instance) MagicalGirl2DAudio.Instance.EndSpeech();
             _vnQueue = null;
             _onVnComplete = null;
             _dialogueVisible = false;
@@ -354,7 +355,7 @@ namespace MagicalGirl2D
                 _dialoguePortraitImg.texture = tex;
                 _dialoguePortraitImg.gameObject.SetActive(tex != null);
             }
-            if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayWireShoot();
+            if (MagicalGirl2DAudio.Instance) MagicalGirl2DAudio.Instance.EndSpeech();
         }
 
         public void AdvanceVnLine()
@@ -364,6 +365,7 @@ namespace MagicalGirl2D
             int fullLen = line.text != null ? line.text.Length : 0;
             if (Mathf.FloorToInt(_vnCharProgress) < fullLen)
             {
+                if (MagicalGirl2DAudio.Instance) MagicalGirl2DAudio.Instance.EndSpeech();
                 _vnCharProgress = fullLen;
                 if (_dialogueBodyTxt != null) _dialogueBodyTxt.text = line.text;
                 return;
@@ -674,8 +676,10 @@ namespace MagicalGirl2D
             if (_bossNameTxt != null) _bossNameTxt.text = _bossName;
         }
 
-        public void TriggerCutIn(string title, string sub, Texture2D portrait, Color accent, float duration = 0.85f)
+        float cutInHeight;
+        public void TriggerCutIn(string title, string sub, Texture2D portrait, Color accent, float duration = 0.85f, float height = 112f)
         {
+            cutInHeight = height;
             if (_cutInTitleTxt != null) { _cutInTitleTxt.text = title; _cutInTitleTxt.color = accent; }
             if (_cutInSubTxt != null) _cutInSubTxt.text = sub;
             if (_cutInTopLine != null) _cutInTopLine.color = accent;
@@ -921,7 +925,7 @@ namespace MagicalGirl2D
                 float jitterX = glitchEnv > 0.01f ? Mathf.Sin(Mathf.Floor(t * 26f) * 19.1f) * 14f * glitchEnv : 0f;
                 _cutInGroup.alpha = (1f - exit) * Mathf.Clamp01(easeIn * 1.5f);
                 if (_cutInBandRt != null)
-                    _cutInBandRt.anchoredPosition = new Vector2((1f - easeIn) * 240f - exit * 180f + jitterX, 112f);
+                    _cutInBandRt.anchoredPosition = new Vector2((1f - easeIn) * 240f - exit * 180f + jitterX, cutInHeight);
                 if (_cutInTopHazard != null) _cutInTopHazard.uvRect = new Rect(t * 2.2f, 0f, 48f, 1f);
                 if (_cutInBotHazard != null) _cutInBotHazard.uvRect = new Rect(-t * 2.2f, 0f, 48f, 1f);
                 if (_cutInTimer <= 0f) _cutInGroup.gameObject.SetActive(false);
@@ -1047,7 +1051,11 @@ namespace MagicalGirl2D
                     if (_vnLineLockTimer > 0f) _vnLineLockTimer -= dt;
                     var line = _vnQueue[_vnIndex];
                     string full = line.text ?? "";
-                    _vnCharProgress = Mathf.Min(full.Length, _vnCharProgress + dt * 44f);
+                    int previous = Mathf.FloorToInt(_vnCharProgress);
+                    _vnCharProgress = Mathf.Min(full.Length, _vnCharProgress + dt * 32f);
+                    if (MagicalGirl2DAudio.Instance && !_isPaused)
+                        MagicalGirl2DAudio.Instance.Speak(full, previous, Mathf.FloorToInt(_vnCharProgress),
+                            line.mood, line.speaker == "마법소녀 유나");
                     int shown = Mathf.Clamp(Mathf.FloorToInt(_vnCharProgress), 0, full.Length);
                     if (_dialogueBodyTxt != null) _dialogueBodyTxt.text = full.Substring(0, shown);
                     if (_dialoguePortraitRt != null)
@@ -1096,15 +1104,16 @@ namespace MagicalGirl2D
                 }
                 if (_bossStateTxt != null)
                 {
-                    if (_bossStaggered) { _bossStateTxt.text = "★ STAGGERED · 2× DAMAGE!!"; _bossStateTxt.color = new Color(1f, 0.90f, 0.36f); }
+                    if (_bossStaggered) { _bossStateTxt.text = "★ 무방비 · 피해 2배"; _bossStateTxt.color = new Color(1f, 0.90f, 0.36f); }
                     else if (_bossShielded)
                     {
-                        _bossStateTxt.text = _bossHp01 <= 0.5f
-                            ? "◆ FRONT SHIELD · [W] BACK 등 뒤 우회 파훼!"
-                            : "◆ BARRIER ACTIVE · 위습 우클릭 투척!";
+                        _bossStateTxt.text = _bossHp01 <= NightmareBoss.Phase2Threshold
+                            ? "◆ 정면 방어막 · [W] 후방 공격"
+                            : "◆ 방어막 · 우클릭으로 인형 투척";
                         _bossStateTxt.color = new Color(0.45f, 0.96f, 1f);
                     }
-                    else if (_bossHp01 <= 0.5f) { _bossStateTxt.text = "★ PHASE 2 · 2.5D DIMENSION ★"; _bossStateTxt.color = new Color(1f, 0.42f, 0.78f); }
+                    else if (_bossHp01 <= NightmareBoss.Phase3Threshold) { _bossStateTxt.text = "★ 3페이즈 · 폭주 ★"; _bossStateTxt.color = new Color(1f, 0.32f, 0.48f); }
+                    else if (_bossHp01 <= NightmareBoss.Phase2Threshold) { _bossStateTxt.text = "★ 2페이즈 · 3레인 ★"; _bossStateTxt.color = new Color(1f, 0.42f, 0.78f); }
                     else { _bossStateTxt.text = ""; }
                 }
             }
@@ -1408,32 +1417,50 @@ namespace MagicalGirl2D
             var rt = go.GetComponent<RectTransform>();
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
             rt.pivot = new Vector2(0.5f, 1f);
-            rt.anchoredPosition = new Vector2(0f, -20f);
-            rt.sizeDelta = new Vector2(680f, 76f);
+            rt.anchoredPosition = new Vector2(0f, -16f);
+            rt.sizeDelta = new Vector2(680f, 74f);
             _objGroup = go.AddComponent<CanvasGroup>();
 
-            var bg = go.AddComponent<Image>();
-            bg.sprite = _gradCenterFadeSpr;
-            bg.color = new Color(0.04f, 0.04f, 0.13f, 0.78f);
-            bg.raycastTarget = false;
+            // Solid high-contrast outer shadow frame so bright city windows NEVER wash out text!
+            var outer = go.AddComponent<Image>();
+            outer.sprite = _whiteSpr;
+            outer.color = new Color(0.02f, 0.02f, 0.07f, 0.96f);
+            outer.raycastTarget = false;
 
-            var line = CreateUiObject("TopAccentLine", rt);
-            var lRt = line.GetComponent<RectTransform>();
-            lRt.anchorMin = new Vector2(0.10f, 1f); lRt.anchorMax = new Vector2(0.90f, 1f);
-            lRt.pivot = new Vector2(0.5f, 1f); lRt.sizeDelta = new Vector2(0f, 2.5f);
-            _objTopLine = line.AddComponent<Image>();
-            _objTopLine.sprite = _gradCenterFadeSpr;
+            // Crisp 2px glowing neon border tinted dynamically by SetObjective accent color!
+            var rim = CreateUiObject("ObjectiveNeonRim", rt);
+            var rRt = rim.GetComponent<RectTransform>();
+            rRt.anchorMin = Vector2.zero; rRt.anchorMax = Vector2.one;
+            rRt.offsetMin = new Vector2(2f, 2f); rRt.offsetMax = new Vector2(-2f, -2f);
+            _objTopLine = rim.AddComponent<Image>();
+            _objTopLine.sprite = _whiteSpr;
+            _objTopLine.color = new Color(0.24f, 0.94f, 1f, 0.92f);
             _objTopLine.raycastTarget = false;
 
-            _objTitleTxt = CreateOutlinedText(rt, "ObjTitle", "", 22, TextAnchor.MiddleCenter, new Color(0.45f, 0.94f, 1f));
+            // Deep opaque midnight-indigo backing plate for razor-sharp text contrast
+            var inner = CreateUiObject("ObjectiveInnerBg", rt);
+            var inRt = inner.GetComponent<RectTransform>();
+            inRt.anchorMin = Vector2.zero; inRt.anchorMax = Vector2.one;
+            inRt.offsetMin = new Vector2(4.5f, 4.5f); inRt.offsetMax = new Vector2(-4.5f, -4.5f);
+            var inImg = inner.AddComponent<Image>();
+            inImg.sprite = _whiteSpr;
+            inImg.color = new Color(0.04f, 0.06f, 0.16f, 0.95f);
+            inImg.raycastTarget = false;
+
+            _objTitleTxt = CreateOutlinedText(rt, "ObjTitle", "", 20, TextAnchor.MiddleCenter, new Color(0.45f, 0.96f, 1f));
             _objTitleTxt.fontStyle = FontStyle.Bold;
-            _objTitleTxt.rectTransform.anchorMin = new Vector2(0.04f, 0.44f);
-            _objTitleTxt.rectTransform.anchorMax = new Vector2(0.96f, 0.94f);
+            _objTitleTxt.rectTransform.anchorMin = new Vector2(0.03f, 0.46f);
+            _objTitleTxt.rectTransform.anchorMax = new Vector2(0.97f, 0.93f);
             _objTitleTxt.rectTransform.offsetMin = _objTitleTxt.rectTransform.offsetMax = Vector2.zero;
 
-            _objSubTxt = CreateOutlinedText(rt, "ObjSub", "", 16, TextAnchor.MiddleCenter, new Color(0.92f, 0.95f, 1f, 0.92f));
-            _objSubTxt.rectTransform.anchorMin = new Vector2(0.04f, 0.06f);
-            _objSubTxt.rectTransform.anchorMax = new Vector2(0.96f, 0.46f);
+            _objSubTxt = CreateOutlinedText(rt, "ObjSub", "", 16, TextAnchor.MiddleCenter, Color.white);
+            _objSubTxt.resizeTextForBestFit = true;
+            _objSubTxt.resizeTextMinSize = 13;
+            _objSubTxt.resizeTextMaxSize = 16;
+            _objSubTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _objSubTxt.fontStyle = FontStyle.Bold;
+            _objSubTxt.rectTransform.anchorMin = new Vector2(0.03f, 0.08f);
+            _objSubTxt.rectTransform.anchorMax = new Vector2(0.97f, 0.48f);
             _objSubTxt.rectTransform.offsetMin = _objSubTxt.rectTransform.offsetMax = Vector2.zero;
 
             go.SetActive(false);
@@ -2806,7 +2833,7 @@ namespace MagicalGirl2D
                 "<b><color=#FFD966>마우스 조준 + Q</color></b>\n마법 실 발사 (홀드=스윙 / 탭=짚)\n\n" +
                 "<b><color=#FF8AD6>J / 좌클릭</color></b>  ·  3타 공중 베기 · 패링\n" +
                 "<b><color=#FF8AD6>U / 우클릭</color></b>  ·  경량 포획→투척 · 중량 리코셰\n" +
-                "<b><color=#7CEBFF>C / SHIFT</color></b>  ·  에어/레인 대시 & 저스트 회피\n" +
+                "<b><color=#7CEBFF>C</color></b>  ·  에어/레인 대시 & 저스트 회피\n" +
                 "<b><color=#FFD966>R</color></b> 필살기 · <b><color=#FFD966>T</color></b> 변신 · <b><color=#FFD966>ESC</color></b> 일시정지";
 
             var guide = CreateOutlinedText(rt, "GuideBody", body, 20, TextAnchor.UpperCenter, new Color(0.93f, 0.96f, 1f));

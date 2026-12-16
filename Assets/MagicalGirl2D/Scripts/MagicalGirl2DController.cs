@@ -289,6 +289,8 @@ namespace MagicalGirl2D
         public event System.Action OnPlayerPuppetThrown;
         public event System.Action OnPlayerWireUsed;
         public bool HasDoubleJumped => _hasDoubleJumped;
+        public bool IsGrounded => _isGrounded;
+        public event System.Action OnBasicAttack;
         public int AirJumpsRemaining => _airJumpsRemaining;
 
         public void SetTransformedImmediate(bool transformed)
@@ -313,7 +315,7 @@ namespace MagicalGirl2D
             _currentHp = Mathf.Clamp(_currentHp + Mathf.Max(1, amount), 1, MaxHp);
             int gained = _currentHp - prev;
             SetPortraitMood("SmileHappy", 1.1f);
-            ShowStatus(gained > 0 ? $"★ 마력 회복 물약! HP +{gained} 회복! ({_currentHp}/{MaxHp})" : "★ HP가 이미 가득 찼습니다! (+실 게이지 25%)");
+            ShowStatus(gained > 0 ? $"★ 마력 회복 물약! HP +{gained} 회복! ({_currentHp}/{MaxHp})" : "★ HP가 이미 가득 찼습니다! (+실 게이지 12%)");
             if (gained == 0) AddSilkGauge(12f);
         }
 
@@ -467,6 +469,7 @@ namespace MagicalGirl2D
                 _vfx.SpawnHitSparks(hitPos, hitDir, target != null && target.IsHeavy, isFinisher || defeated);
             }
 
+            if (_vfx && (isFinisher || defeated)) _vfx.StarBreak(hitPos,false);
             if (defeated)
             {
                 _totalShatters++;
@@ -482,7 +485,7 @@ namespace MagicalGirl2D
                     _vfx.SpawnShockwaveRing(hitPos, ringCol, (target != null && target.IsHeavy) ? 3.1f : 2.3f, 0.28f);
                 }
                 TriggerCameraPunch(hitDir, (target != null && target.IsHeavy) ? -1.45f : -1.05f, 0.58f);
-                ShowStatus(target != null && target.IsHeavy ? "HEAVY SHATTER!! (Dash & Combo Refreshed!)" : "TARGET SHATTERED!");
+                ShowStatus(target != null && target.IsHeavy ? "중형 인형 격파! 대시 충전!" : "인형 격파!");
             }
             else if (isFinisher)
             {
@@ -733,7 +736,7 @@ namespace MagicalGirl2D
             {
                 if (!_isTransformed)
                 {
-                    ShowStatus("Wire Pull / Approach is available ONLY after Transforming (Press T)!");
+                    ShowStatus("[T]로 변신하고 실을 사용해 봐!");
                 }
                 else
                 {
@@ -757,7 +760,7 @@ namespace MagicalGirl2D
             {
                 if (!_isTransformed)
                 {
-                    ShowStatus("Wire Swing / Zip is available ONLY after Transforming (Press T)!");
+                    ShowStatus("[T]로 변신하면 와이어를 쓸 수 있어!");
                 }
                 else if (_aimedAnchor != null)
                 {
@@ -765,7 +768,7 @@ namespace MagicalGirl2D
                 }
                 else
                 {
-                    ShowStatus("Aim mouse near a glowing Building / Streetlight Anchor and press Q!");
+                    ShowStatus("빛나는 앵커를 마우스로 겨냥하고 [Q]를 눌러 봐!");
                 }
             }
 
@@ -1021,6 +1024,7 @@ namespace MagicalGirl2D
 
         private void TriggerCombatAttack()
         {
+            OnBasicAttack?.Invoke();
             if (!_isTransformed)
             {
                 StartCoroutine(DoBeforeMeleeAttackRoutine());
@@ -1043,7 +1047,7 @@ namespace MagicalGirl2D
                 if (refreshAirDashOnEnemyHit) _airDashesRemaining = maxAirDashes;
                 TriggerHitstop(0.032f);
                 TriggerCameraPunch(new Vector2(_facingRight ? 1f : -1f, 0.15f), -0.45f, 0.24f);
-                ShowStatus(deflected > 1 ? $"MULTI SLASH DEFLECT x{deflected}!!" : "SLASH DEFLECT!!");
+                ShowStatus(deflected > 1 ? $"연속 패링 ×{deflected}!!" : "패링 성공!");
             }
 
             if (_isGrounded && !_isSwinging)
@@ -1107,7 +1111,7 @@ namespace MagicalGirl2D
 
         private void TriggerAsymmetricWirePull()
         {
-            // CASE 0: ALREADY HOLDING A CAPTURED LIGHT PUPPET -> HURL IT AT HIGH SPEED (PUPPET THROW!!)!
+            // CASE 0: ALREADY HOLDING A CAPTURED LIGHT PUPPET -> HURL IT AT HIGH SPEED (인형 투척!)!
             if (_isPullingLight && _lightPullTarget != null && _lightPullTarget.IsAlive)
             {
                 ThrowHeldPuppet();
@@ -1140,7 +1144,7 @@ namespace MagicalGirl2D
                 {
                     _wireRenderer.BeginWirePull(_facingRight, target, heavyApproachTimeout);
                 }
-                ShowStatus("HEAVY LATCH -> 입체기동 돌진!");
+                ShowStatus("중형 인형에 연결! 돌진!");
                 return;
             }
 
@@ -1156,6 +1160,7 @@ namespace MagicalGirl2D
             {
                 _isPullingLight = true;
                 _lightPullTarget = target;
+                if (_vfx) StartCoroutine(_vfx.WindSilk(target,false));
                 _lightPullTimer = puppetHoldMaxDuration;
 
                 if (_wireRenderer != null)
@@ -1180,7 +1185,7 @@ namespace MagicalGirl2D
                 }
                 TriggerCameraPunch(new Vector2(_facingRight ? -1f : 1f, 0f), -0.35f, 0.18f);
                 RegisterComboHit();
-                ShowStatus("PUPPET CAPTURED! [U / 우클릭] 마우스 방향으로 적에게 내던지기!");
+                ShowStatus("포획 성공! [U / 우클릭]으로 조준한 곳에 던지기");
             }
             else if (_wireRenderer != null)
             {
@@ -1254,6 +1259,7 @@ namespace MagicalGirl2D
 
             puppet.LaunchAsThrownPuppet(throwDir, puppetThrowSpeed, puppetCrashDamage, puppetCrashAoeRadius, HandlePuppetCrash);
             if (_wireRenderer != null) _wireRenderer.BeginPuppetThrow(_facingRight, puppet, throwDir, 0.42f);
+            if (_vfx) StartCoroutine(_vfx.WindSilk(puppet,true));
             OnPlayerPuppetThrown?.Invoke();
 
             if (_audio != null) _audio.PlayPuppetThrow();
@@ -1278,7 +1284,7 @@ namespace MagicalGirl2D
             }
             if (_afterimage != null) _afterimage.TriggerBurst(0.20f, isCombat: true);
             TriggerCameraPunch(-throwDir, -0.45f, 0.26f);
-            ShowStatus(snapped != null && snapped.IsHeavy ? "PUPPET THROW -> 중량 가면 직격 투척!!" : "PUPPET THROW!!");
+            ShowStatus(snapped != null && snapped.IsHeavy ? "중형 인형을 향해 투척!" : "인형 투척!");
         }
 
         private void HandlePuppetCrash(WireDummyTarget thrown, WireDummyTarget victim, int kills, Vector3 crashPos)
@@ -1401,7 +1407,7 @@ namespace MagicalGirl2D
 
                 _isRicochetWindow = true;
                 _ricochetTimer = ricochetWindowDuration;
-                ShowStatus("SANABI RICOCHET! [WASD/Mouse] + [Space/J] 원하는 방향으로 튕겨 날아가기!");
+                ShowStatus("[WASD / 마우스] 조준 후 [Space / J]로 튕겨 나가기!");
             }
             else
             {
@@ -1469,7 +1475,7 @@ namespace MagicalGirl2D
                     }
                     TriggerCameraPunch(-launchDir, 0.85f, 0.45f);
                     if (_afterimage != null) _afterimage.TriggerBurst(0.36f, isOverdrive: true);
-                    ShowStatus("RICOCHET BOOST!!");
+                    ShowStatus("반동 가속!");
                 }
             }
         }
@@ -1573,6 +1579,7 @@ namespace MagicalGirl2D
 
             _anim.SetTrigger(HashWireShoot);
             if (_audio != null) _audio.PlayWireShoot();
+            if (_vfx) StartCoroutine(_vfx.ThreadLight(transform,anchor.AnchorWorldPos,wireShootLockTime));
             OnPlayerWireUsed?.Invoke();
             if (_wireRenderer != null)
             {
@@ -1617,6 +1624,7 @@ namespace MagicalGirl2D
             _isZipping = true;
             _zipTimer = 0f;
             _rb.gravityScale = 0f;
+            if (_vfx && _attachedAnchor) _vfx.SpeedLines(transform.position+Vector3.up*.6f,_attachedAnchor.AnchorWorldPos);
             if (_audio != null) _audio.PlayWireZip();
             if (_vfx != null) _vfx.SpawnShockwaveRing(transform.position + Vector3.up * 0.55f, new Color(0.58f, 0.92f, 1f, 0.90f), 1.7f, 0.22f);
             AddCameraShake(0.20f);
@@ -1703,7 +1711,7 @@ namespace MagicalGirl2D
                     }
                     TriggerCameraPunch(-v, -0.95f, 0.42f);
                     if (_afterimage != null) _afterimage.TriggerBurst(0.42f, isOverdrive: true);
-                    ShowStatus("OVERDRIVE SLINGSHOT!!");
+                    ShowStatus("와이어 가속!");
                 }
                 else
                 {
@@ -2100,7 +2108,7 @@ namespace MagicalGirl2D
             {
                 _invincibilityTimer = 0.55f;
                 if (_vfx != null) _vfx.SpawnHitSparks(hitPos, new Vector2(knockbackDirX, 0.25f), false, false);
-                ShowStatus("★ 연습 모드! [C / Shift] 대시로 피해 보자!");
+                ShowStatus("★ 연습 모드! [C] 대시로 피해 보자!");
                 SetPortraitMood("Surprised", 0.55f);
                 return false;
             }
@@ -2159,7 +2167,9 @@ namespace MagicalGirl2D
 
             SetPortraitMood("SparkleStar", 0.75f);
             if (_audio != null) _audio.PlayPerfectDodge();
-            if (_afterimage != null) _afterimage.TriggerBurst(0.40f, isOverdrive: true);
+            var city = FindAnyObjectByType<NightCityAtmosphere>();
+            if (city) city.DodgeFlash();
+            if (_afterimage != null) _afterimage.TriggerBurst(0.40f, isCombat: true);
             if (_vfx != null)
             {
                 Vector3 fxPos = transform.position + Vector3.up * 0.55f;
@@ -2169,7 +2179,7 @@ namespace MagicalGirl2D
             }
             Vector2 away = (Vector2)(transform.position - threatPos);
             TriggerCameraPunch(away.sqrMagnitude > 0.01f ? away.normalized : Vector2.up, -0.75f, 0.30f);
-            ShowStatus($"PERFECT DODGE!! (x{_perfectDodgeCount} · Slow-Mo + Dash & Combo Refreshed!)");
+            ShowStatus($"저스트 회피 ×{_perfectDodgeCount} · 대시 충전!");
         }
 
         /// <summary>
@@ -2322,7 +2332,7 @@ namespace MagicalGirl2D
             SetPortraitMood("SmileHappy", 0.9f);
             if (_vfx != null) _vfx.SpawnShockwaveRing(transform.position + Vector3.up * 0.55f, new Color(0.75f, 0.96f, 1f, 1f), 2.2f, 0.30f);
             if (_audio != null) _audio.PlayTransform(true);
-            ShowStatus("HP FULL RECOVERED! 전투 재개!");
+            ShowStatus("체력 회복! 전투 재개!");
             _isBusy = false;
         }
 
@@ -2587,7 +2597,7 @@ namespace MagicalGirl2D
                 SetPortraitMood("WinkLeft", transformPhaseDuration + 0.75f);
                 yield return new WaitForSecondsRealtime(0.45f);
                 if (_bgm != null) _bgm.SetSlowMoDuck(false);
-                ShowStatus("★ MAGICAL TRANSFORMATION!! 양손 마법 실 해방!");
+                ShowStatus("★ 변신 완료! 양손 마법 실 해방!");
             }
             else
             {
@@ -2597,7 +2607,7 @@ namespace MagicalGirl2D
                 _isTransformed = false;
                 ApplyActiveController(resetToIdle: true);
                 yield return new WaitForSeconds(0.16f);
-                ShowStatus("Returned to Normal Form");
+                ShowStatus("변신 해제");
             }
 
             _rb.gravityScale = savedGrav;
@@ -2939,6 +2949,7 @@ namespace MagicalGirl2D
             _anim.SetTrigger(HashAttack);
             if (_actionTrails != null)
             {
+                if (_vfx) _vfx.Constellation(heroCenter);
                 _actionTrails.SpawnSpaceCut(heroCenter, 16f, 26.0f, new Color(1f, 0.90f, 0.36f, 1f), 0.42f, 0.26f);
                 _actionTrails.SpawnSpaceCut(heroCenter, -18f, 26.0f, new Color(0.45f, 0.96f, 1f, 1f), 0.42f, 0.26f);
                 _actionTrails.SpawnSpaceCut(heroCenter, 3f, 28.0f, new Color(1f, 0.48f, 0.92f, 1f), 0.38f, 0.22f);
@@ -3222,6 +3233,13 @@ namespace MagicalGirl2D
         {
             _portraitMood = mood;
             _portraitMoodTimer = duration;
+        }
+
+        public void Cheer(string line)
+        {
+            SetPortraitMood("SmileHappy", .9f);
+            ShowStatus("유나  「" + line + "」");
+            if (_audio) _audio.Speak(line, 0, line.Length, "SmileHappy", _isTransformed);
         }
 
         private void ShowStatus(string msg)

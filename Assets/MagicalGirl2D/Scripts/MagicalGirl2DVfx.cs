@@ -9,7 +9,7 @@ namespace MagicalGirl2D
     /// 1:1 pixel density with the Magical Girl & Nightmare Phantoms) combined with dynamic 3D skill flash lights
     /// and real-time PuppeteerActionTrails Space-Cut slash lines!
     /// </summary>
-    public class MagicalGirl2DVfx : MonoBehaviour
+    public partial class MagicalGirl2DVfx : MonoBehaviour
     {
         public static MagicalGirl2DVfx Instance { get; private set; }
 
@@ -115,6 +115,7 @@ namespace MagicalGirl2D
             BuildMaterials();
             LoadAnimatedPixelSheets();
             BuildUtilitySprites();
+            BuildMotifs();
             BuildRicochetAimArrow();
         }
 
@@ -342,6 +343,7 @@ namespace MagicalGirl2D
                 : ((comboStep % 2 == 0) ? new Color(1.0f, 0.48f, 0.84f, 1f) : new Color(0.42f, 0.94f, 1f));
             SpawnFlashLight(pos + new Vector3(dir * 0.55f, 0.08f, 0f), lightCol, isFinisher ? 14f : 7.5f, isFinisher ? 8f : 5.5f, 0.16f);
 
+            Crescent(pos,dir,lightCol,isFinisher);
             // 3rd-Hit Finisher: Cross-Slash Reverse Arc + Razor Real-Time Space-Cut Line!
             if (isFinisher)
             {

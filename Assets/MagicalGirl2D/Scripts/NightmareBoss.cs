@@ -16,11 +16,13 @@ namespace MagicalGirl2D
     /// </summary>
     [RequireComponent(typeof(SpriteRenderer))]
     [RequireComponent(typeof(WireDummyTarget))]
-    public class NightmareBoss : MonoBehaviour
+    public partial class NightmareBoss : MonoBehaviour
     {
         [Header("Boss Tuning (Inspector Tunable)")]
-        public string bossDisplayName = "NIGHTMARE MARIONETTE EMPRESS";
-        public int bossMaxHp = 64;
+        public string bossDisplayName = "악몽의 인형 여왕";
+        public int bossMaxHp = 164;
+        public const float Phase2Threshold = 0.58f;
+        public const float Phase3Threshold = 0.28f;
         public float arenaMinX = 113.0f;
         public float arenaMaxX = 135.0f;
         public float arenaHoverY = 8.1f;
@@ -48,9 +50,10 @@ namespace MagicalGirl2D
 
         private bool _active;
         private bool _phase2Triggered;
+        private bool _phase3Triggered;
         private bool _isShielded;
         private float _staggerTimer;
-        private float _patternCooldown = 1.4f;
+        private float _patternCooldown = 1.05f;
         private int _patternCycle;
         private bool _isExecutingPattern;
 
@@ -59,6 +62,7 @@ namespace MagicalGirl2D
         public event System.Action OnBossDefeated;
         public bool IsActive => _active;
         public bool IsPhase2 => _phase2Triggered;
+        public bool IsPhase3 => _phase3Triggered;
         public bool IsShielded => _isShielded;
         public bool IsStaggered => _staggerTimer > 0f;
         public bool IsDepthArenaActive => _active && _phase2Triggered && _bossDepthZone != null && _bossDepthZone.isActiveZone;
@@ -78,6 +82,7 @@ namespace MagicalGirl2D
 
             LoadBossFrames();
             BuildBossOverlays();
+            DressQueen();
 
             _dummy.weightClass = WireDummyTarget.WeightClass.Heavy;
             _dummy.isAerial = true;
@@ -86,6 +91,7 @@ namespace MagicalGirl2D
             _dummy.enableCombatAI = false;
             _dummy.suppressOverheadHpBar = true;
             _dummy.customMaxTargetZDiff = 5.4f;
+            _dummy.ExternalMotion = true;
             _dummy.CustomDamageModifier = HandleBossDamageFilter;
             _dummy.OnDefeated += HandleBossDummyDefeated;
 
@@ -106,6 +112,8 @@ namespace MagicalGirl2D
         {
             if (_dummy != null) _dummy.OnDefeated -= HandleBossDummyDefeated;
             if (_player != null) _player.OnUltimateStrikeWorld -= HandlePlayerUltimate;
+            ReleaseRegalia();
+            if (porcelain) Destroy(porcelain);
             if (_bossLaneRoot != null) Destroy(_bossLaneRoot);
         }
 
@@ -117,8 +125,11 @@ namespace MagicalGirl2D
             if (_bossLaneRoot == null) EnsureBossDepthArenaSetup();
         }
 
+        readonly Transform[,] sweepBlades=new Transform[3,2];
+
         private void EnsureBossDepthArenaSetup()
         {
+            BuildStage();
             // Find or create the Helipad's 2.5D 3-Lane AlleyDepthZone (dormant in Phase 1, awakens at Phase 2 <= 50% HP!)
             var existingZones = FindObjectsByType<AlleyDepthZone>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             foreach (var z in existingZones)
@@ -189,23 +200,21 @@ namespace MagicalGirl2D
 
                 var wall = new GameObject($"BossSweeperWall_{i}");
                 wall.transform.SetParent(_bossLaneRoot.transform, false);
-                var core = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                Destroy(core.GetComponent<Collider>());
-                core.transform.SetParent(wall.transform, false);
-                core.transform.localScale = new Vector3(0.55f, 5.8f, 1.65f);
-                var wallMat = new Material(_beamMat);
-                if (wallMat.HasProperty("_BaseColor")) wallMat.SetColor("_BaseColor", new Color(1.0f, 0.18f, 0.38f, 0.90f));
-                core.GetComponent<MeshRenderer>().sharedMaterial = wallMat;
-
-                var edge = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                Destroy(edge.GetComponent<Collider>());
-                edge.transform.SetParent(wall.transform, false);
-                edge.transform.localPosition = new Vector3(-0.30f, 0f, 0f);
-                edge.transform.localScale = new Vector3(0.16f, 6.0f, 1.75f);
-                var edgeMat = new Material(_beamMat);
-                if (edgeMat.HasProperty("_BaseColor")) edgeMat.SetColor("_BaseColor", new Color(1.0f, 0.94f, 0.64f, 0.98f));
-                edge.GetComponent<MeshRenderer>().sharedMaterial = edgeMat;
-
+                // The two suspended blades fill the same vertical reach as the sweep hitbox.
+                for(int j=0;j<2;j++)
+                {
+                    var half=Group(wall.transform,"Guillotine");
+                    sweepBlades[i,j]=half;
+                    AddMetal(half,bladeMesh,bladeMetal,16+j);
+                    half.localPosition=new Vector3(0,0,-.18f*j);
+                    half.localScale=new Vector3(1.06f,1.32f,1);
+                }
+                for(int j=-1;j<=1;j++)
+                {
+                    float x=j*.28f;
+                    Stroke(wall.transform,"Trailing silk",j==0?Brass:Ruby,14,j==0?.08f:.045f,
+                        new Vector3(x,-2.85f),new Vector3(-x,0),new Vector3(x,2.85f));
+                }
                 wall.SetActive(false);
                 _bossSweeperWalls[i] = wall;
             }
@@ -233,6 +242,7 @@ namespace MagicalGirl2D
         public void ActivateBoss(MagicalGirl2DController player, Vector3 spawnPos)
         {
             EnsureBossOverlays();
+            ResetStage();
             _player = player;
             if (_player != null)
             {
@@ -255,31 +265,31 @@ namespace MagicalGirl2D
 
             _active = true;
             _phase2Triggered = false;
+            _phase3Triggered = false;
             _isShielded = false;
             _staggerTimer = 0f;
             _isExecutingPattern = false;
             _patternCycle = 0;
             _depthSweepCycle = 0;
-            _patternCooldown = 1.35f;
+            _patternCooldown = 1.05f;
             SetBossDepthArenaActive(false);
 
-            if (MagicalGirl2DVfx.Instance != null)
-            {
-                MagicalGirl2DVfx.Instance.SpawnMagicCircle(spawnPos, new Color(1.0f, 0.22f, 0.36f, 1f), 3.6f, 0.55f, -200f);
-                MagicalGirl2DVfx.Instance.SpawnShockwaveRing(spawnPos, new Color(1.0f, 0.80f, 0.28f, 1f), 4.6f, 0.40f);
-            }
             if (MagicalGirl2DHud.Instance != null)
             {
                 MagicalGirl2DHud.Instance.SetBossBar(true, bossDisplayName, 1f, false, false);
             }
+            StartCoroutine(Entrance());
         }
 
         public void DeactivateAndReset()
         {
+            ResetStage();
             StopAllCoroutines();
             ClearSummonedWisps();
             HideAllTelegraphs();
             _active = false;
+            _phase2Triggered = false;
+            _phase3Triggered = false;
             _isShielded = false;
             _staggerTimer = 0f;
             _isExecutingPattern = false;
@@ -290,6 +300,7 @@ namespace MagicalGirl2D
 
         private void HideAllTelegraphs()
         {
+            ResetLoom();
             if (_shieldRingSr != null) _shieldRingSr.enabled = false;
             if (_diveTelegraphLr != null) _diveTelegraphLr.enabled = false;
             for (int i = 0; i < _pillarBeams.Length; i++)
@@ -299,7 +310,7 @@ namespace MagicalGirl2D
 
         private int HandleBossDamageFilter(int rawDmg, bool isFinisher)
         {
-            if (!_active) return 0;
+            if (!_active || directing) return 0;
 
             if (_isShielded)
             {
@@ -340,7 +351,7 @@ namespace MagicalGirl2D
         {
             if (!_isShielded) return;
             _isShielded = false;
-            _staggerTimer = byDepthFlank ? 3.8f : 3.5f;
+            _staggerTimer = byDepthFlank ? 2.65f : 2.15f;
             _isExecutingPattern = false;
             StopAllCoroutines();
             HideAllTelegraphs();
@@ -359,15 +370,17 @@ namespace MagicalGirl2D
             if (MagicalGirl2DHud.Instance != null)
             {
                 if (byDepthFlank)
-                    MagicalGirl2DHud.Instance.SetObjective("★ BACK-LANE FLANK SHATTER!! ★", "등 뒤 차원 우회로 정면 실드 완벽 파훼! (3.8초 2배 대미지!)", new Color(1f, 0.86f, 0.28f, 1f));
+                    MagicalGirl2DHud.Instance.SetObjective("★ 후방 공격 성공 ★", "방어막 파괴! 3.8초 동안 피해 2배", new Color(1f, 0.86f, 0.28f, 1f));
                 else
-                    MagicalGirl2DHud.Instance.SetObjective("BOSS SHIELD SHATTERED!!", "3.5초 스태거 (2배 대미지 기회!)", new Color(1f, 0.86f, 0.28f, 1f));
+                    MagicalGirl2DHud.Instance.SetObjective("방어막 파괴!", "3.5초 동안 피해 2배", new Color(1f, 0.86f, 0.28f, 1f));
             }
         }
 
         private void HandleBossDummyDefeated(WireDummyTarget d)
         {
             _active = false;
+            _phase2Triggered = false;
+            _phase3Triggered = false;
             _isShielded = false;
             _staggerTimer = 0f;
             StopAllCoroutines();
@@ -377,23 +390,37 @@ namespace MagicalGirl2D
             EnemyAttackProjectile.ClearAll();
 
             if (MagicalGirl2DHud.Instance != null) MagicalGirl2DHud.Instance.SetBossBar(false, bossDisplayName, 0f, false, false);
-            OnBossDefeated?.Invoke();
+            StartCoroutine(LastFall());
         }
 
         private void Update()
         {
-            if (!_active || _dummy == null || !_dummy.IsAlive) return;
+            if (directing || !_active || _dummy == null || !_dummy.IsAlive) return;
 
             float hp01 = Mathf.Clamp01(_dummy.CurrentHp / (float)Mathf.Max(1, _dummy.maxHp));
 
-            // PHASE 2 ENRAGE DESPERATION AT <= 50% HP!
-            if (!_phase2Triggered && hp01 <= 0.50f)
+            // PHASE 2: 2.5D DIMENSIONAL AWAKENING AT <= 58% HP!
+            if (!_phase2Triggered && hp01 <= Phase2Threshold)
             {
                 _phase2Triggered = true;
+                _patternCycle = 0;
+                _sr.enabled = true;
+                _isShielded = false;
+                _staggerTimer = 0;
                 StopAllCoroutines();
                 HideAllTelegraphs();
                 _isExecutingPattern = false;
                 StartCoroutine(PatternEnrageCurtainRoutine());
+            }
+            // PHASE 3: GRAND MARIONETTE FINALE DESPERATION AT <= 28% HP!
+            else if (_phase2Triggered && !_phase3Triggered && hp01 <= Phase3Threshold)
+            {
+                _phase3Triggered = true;
+                _patternCycle = 1; // Awakening already plays the rain pattern.
+                StopAllCoroutines();
+                HideAllTelegraphs();
+                _isExecutingPattern = false;
+                StartCoroutine(PatternPhase3AwakeningRoutine());
             }
 
             if (MagicalGirl2DHud.Instance != null)
@@ -419,7 +446,7 @@ namespace MagicalGirl2D
                 transform.position = Vector3.Lerp(transform.position, new Vector3(transform.position.x, arenaHoverY - 1.5f, 0f), Time.deltaTime * 4f);
                 if (_staggerTimer <= 0f && MagicalGirl2DHud.Instance != null)
                 {
-                    MagicalGirl2DHud.Instance.SetObjective("BOSS · NIGHTMARE MARIONETTE EMPRESS", "다중 패턴 회피 및 반격!", new Color(1f, 0.34f, 0.56f, 1f));
+                    MagicalGirl2DHud.Instance.SetObjective("악몽의 인형 여왕", "다중 패턴 회피 및 반격!", new Color(1f, 0.34f, 0.56f, 1f));
                 }
                 return;
             }
@@ -427,42 +454,63 @@ namespace MagicalGirl2D
             if (_isExecutingPattern) return;
 
             // Regal hovering figure-8 drift across the upper moonlight arena (keeps Front Lane when Front-Shielded!)
-            float spd = _phase2Triggered ? 0.92f : 0.60f;
+            float spd = _phase3Triggered ? 1.24f : (_phase2Triggered ? 0.96f : 0.68f);
             float driftX = Mathf.Lerp(arenaMinX + 4f, arenaMaxX - 4f, 0.5f + 0.44f * Mathf.Sin(Time.time * spd));
+            if (_player)
+                driftX=Mathf.Clamp(driftX,_player.transform.position.x-11f,_player.transform.position.x+11f);
             float baseHoverY = _phase2Triggered ? (arenaHoverY - 0.85f) : arenaHoverY;
-            float driftY = baseHoverY + Mathf.Sin(Time.time * (spd * 2.4f)) * 0.55f;
+            float driftY = baseHoverY + Mathf.Sin(Time.time * (spd * 2.4f)) * 0.58f;
             float driftZ = (_phase2Triggered && !_isShielded)
-                ? Mathf.Lerp(0.2f, 2.4f, 0.5f + 0.5f * Mathf.Sin(Time.time * 0.55f))
+                ? Mathf.Lerp(0.2f, 2.4f, 0.5f + 0.5f * Mathf.Sin(Time.time * 0.65f))
                 : 0.1f;
-            transform.position = Vector3.Lerp(transform.position, new Vector3(driftX, driftY, driftZ), Time.deltaTime * 2.5f);
+            transform.position = Vector3.Lerp(transform.position, new Vector3(driftX, driftY, driftZ), Time.deltaTime * 2.8f);
 
-            _patternCooldown -= Time.deltaTime;
+            _patternCooldown -= Time.deltaTime * (_phase3Triggered ? 1.8f : _phase2Triggered ? 1.6f : 1.36f);
             if (_patternCooldown <= 0f && _player != null && _player.IsAlive)
             {
-                if (_phase2Triggered)
+                if (_phase3Triggered)
                 {
-                    int pat = _patternCycle % 6;
+                    int pat = _patternCycle % 7;
                     _patternCycle++;
                     switch (pat)
                     {
+                        case 0: StartCoroutine(PatternGrandFinaleRainRoutine()); break;
+                        case 1: StartCoroutine(PatternDepthLaneSweepRoutine()); break;
+                        case 2: StartCoroutine(PatternPhantomSpiralAmbushRoutine()); break;
+                        case 3: StartCoroutine(PatternShieldAndSummonRoutine()); break;
+                        case 4: StartCoroutine(PatternDoubleScissorDiveRoutine()); break;
+                        case 5: StartCoroutine(CrossStitch()); break;
+                        default: StartCoroutine(PatternGuillotinePillarsRoutine()); break;
+                    }
+                }
+                else if (_phase2Triggered)
+                {
+                    int pat = _patternCycle % 8;
+                    _patternCycle++;
+                    switch (pat)
+                    {
+                        case 7: StartCoroutine(PatternPhantomSpiralAmbushRoutine()); break;
                         case 0: StartCoroutine(PatternDepthLaneSweepRoutine()); break;
-                        case 1: StartCoroutine(PatternShieldAndSummonRoutine()); break;
-                        case 2: StartCoroutine(PatternDoubleScissorDiveRoutine()); break;
-                        case 3: StartCoroutine(PatternDepthLaneSweepRoutine()); break;
-                        case 4: StartCoroutine(PatternGuillotinePillarsRoutine()); break;
+                        case 1: StartCoroutine(CrossStitch()); break;
+                        case 2: StartCoroutine(PatternShieldAndSummonRoutine()); break;
+                        case 3: StartCoroutine(PatternDoubleScissorDiveRoutine()); break;
+                        case 4: StartCoroutine(PatternDepthLaneSweepRoutine()); break;
+                        case 5: StartCoroutine(PatternGuillotinePillarsRoutine()); break;
                         default: StartCoroutine(PatternTwinCrossWaveRoutine()); break;
                     }
                 }
                 else
                 {
-                    int pat = _patternCycle % 5;
+                    int pat = _patternCycle % 7;
                     _patternCycle++;
                     switch (pat)
                     {
                         case 0: StartCoroutine(PatternTwinCrossWaveRoutine()); break;
-                        case 1: StartCoroutine(PatternGuillotinePillarsRoutine()); break;
-                        case 2: StartCoroutine(PatternHomingNeedlesRoutine()); break;
-                        case 3: StartCoroutine(PatternDoubleScissorDiveRoutine()); break;
+                        case 1: StartCoroutine(CrossStitch()); break;
+                        case 2: StartCoroutine(PatternGuillotinePillarsRoutine()); break;
+                        case 3: StartCoroutine(PatternHomingNeedlesRoutine()); break;
+                        case 4: StartCoroutine(PatternDoubleScissorDiveRoutine()); break;
+                        case 5: StartCoroutine(PatternPhantomSpiralAmbushRoutine()); break;
                         default: StartCoroutine(PatternShieldAndSummonRoutine()); break;
                     }
                 }
@@ -472,6 +520,7 @@ namespace MagicalGirl2D
         // PATTERN 1: Twin Overlapping Scissor Cross-Wave Fan Barrage
         private IEnumerator PatternTwinCrossWaveRoutine()
         {
+            castPose = 1;
             _isExecutingPattern = true;
             if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayEnemyTelegraph(true);
             float teleDur = _phase2Triggered ? 0.55f : 0.72f;
@@ -483,33 +532,155 @@ namespace MagicalGirl2D
                 yield return null;
             }
 
-            for (int wave = 0; wave < 2; wave++)
+            int waveCount = _phase2Triggered ? 4 : 3;
+            for (int wave = 0; wave < waveCount; wave++)
             {
                 if (_player == null || !_dummy.IsAlive) break;
                 Vector3 origin = transform.position;
+                QueenBurst(origin);
                 Vector2 toP = ((Vector2)((_player.transform.position + Vector3.up * 0.58f) - origin)).normalized;
-                float baseAng = Mathf.Atan2(toP.y, toP.x) * Mathf.Rad2Deg + (wave == 1 ? 8f : 0f);
-                int count = _phase2Triggered ? (wave == 0 ? 7 : 6) : (wave == 0 ? 5 : 4);
-                float span = _phase2Triggered ? 72f : 56f;
+                float baseAng = Mathf.Atan2(toP.y, toP.x) * Mathf.Rad2Deg + (wave == 1 ? 9f : (wave == 2 ? -9f : 0f));
+                int count = _phase3Triggered ? 8 : (_phase2Triggered ? (wave % 2 == 0 ? 7 : 6) : (wave == 0 ? 6 : 5));
+                float span = _phase2Triggered ? 78f : 62f;
+                float projSpd = _phase3Triggered ? 14.8f : (_phase2Triggered ? 13.4f : 11.8f);
                 for (int i = 0; i < count; i++)
                 {
                     float frac = count > 1 ? (i / (float)(count - 1) - 0.5f) : 0f;
                     float rad = (baseAng + frac * span) * Mathf.Deg2Rad;
-                    EnemyAttackProjectile.Spawn(origin, new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)), _phase2Triggered ? 13.0f : 11.4f, maxRange: 22.0f);
+                    EnemyAttackProjectile.Spawn(origin, new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)), projSpd, maxRange: 23.0f).MarkGarnet();
                 }
                 if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayEnemyFire(true);
                 if (MagicalGirl2DVfx.Instance != null)
                     MagicalGirl2DVfx.Instance.SpawnMagicCircle(origin, new Color(1f, 0.22f, 0.36f, 1f), 2.9f, 0.36f, -200f);
-                if (wave == 0) yield return new WaitForSeconds(_phase2Triggered ? 0.26f : 0.36f);
+                if (wave < waveCount - 1) yield return new WaitForSeconds(_phase3Triggered ? 0.20f : (_phase2Triggered ? 0.25f : 0.32f));
             }
 
-            _patternCooldown = _phase2Triggered ? 1.05f : 1.48f;
+            _patternCooldown = _phase3Triggered ? 0.72f : (_phase2Triggered ? 0.92f : 1.18f);
+            _isExecutingPattern = false;
+        }
+
+        // NEW PATTERN 8: Phantom Teleport Ambush + Counter-Rotating Double-Helix Spiral + Aimed Needles!
+        private IEnumerator PatternPhantomSpiralAmbushRoutine()
+        {
+            castPose = 1;
+            Sound(MagicalGirl2DAudio.QueenCue.Spiral);
+            _isExecutingPattern = true;
+            if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayEnemyTelegraph(true);
+            if (MagicalGirl2DVfx.Instance != null)
+                MagicalGirl2DVfx.Instance.SpawnShockwaveRing(transform.position, new Color(1f, 0.24f, 0.72f, 1f), 3.6f, 0.26f);
+
+            // Blink across to the opposite flank of the player!
+            if (_sr != null) _sr.enabled = false;
+            yield return new WaitForSeconds(_phase3Triggered ? 0.22f : 0.32f);
+            if (_player != null)
+            {
+                float px = _player.transform.position.x;
+                float targetX = (px > (arenaMinX + arenaMaxX) * 0.5f) ? (arenaMinX + 4.5f) : (arenaMaxX - 4.5f);
+                float targetY = Mathf.Clamp(arenaHoverY + Random.Range(-0.9f, 0.9f), 6.8f, 9.8f);
+                transform.position = new Vector3(targetX, targetY, transform.position.z);
+            }
+            if (_sr != null) _sr.enabled = true;
+            if (MagicalGirl2DVfx.Instance != null)
+            {
+                MagicalGirl2DVfx.Instance.SpawnMagicCircle(transform.position, new Color(1f, 0.18f, 0.54f, 1f), 3.6f, 0.42f, 240f);
+                MagicalGirl2DVfx.Instance.SpawnShockwaveRing(transform.position, new Color(1f, 0.84f, 0.32f, 1f), 4.0f, 0.28f);
+            }
+            if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlaySlingshot(true);
+
+            // Let the reappearance telegraph finish before the first spiral.
+            yield return new WaitForSeconds(_phase3Triggered ? .21f : .30f);
+            // 3 staggered counter-rotating spiral bursts!
+            int rings = _phase3Triggered ? 4 : 3;
+            int spokes = _phase2Triggered ? 8 : 6;
+            for (int r = 0; r < rings; r++)
+            {
+                if (_player == null || !_dummy.IsAlive) break;
+                if (_frames != null && _frames.Length >= 5) _sr.sprite = _frames[4];
+                float baseRot = (r % 2 == 0 ? 1f : -1f) * (r * 22f);
+                float spd = (_phase3Triggered ? 13.6f : (_phase2Triggered ? 12.2f : 10.6f)) + r * 0.7f;
+                for (int k = 0; k < spokes; k++)
+                {
+                    float rad = (baseRot + k * (360f / spokes)) * Mathf.Deg2Rad;
+                    EnemyAttackProjectile.Spawn(transform.position, new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)), spd, maxRange: 23.0f).MarkGarnet();
+                }
+                if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayEnemyFire(false);
+                yield return new WaitForSeconds(_phase3Triggered ? 0.18f : 0.24f);
+            }
+
+            // Follow-up twin aimed sniper needles!
+            for (int s = 0; s < 2; s++)
+            {
+                if (_player == null || !_dummy.IsAlive) break;
+                Vector2 aim = ((Vector2)((_player.transform.position + Vector3.up * 0.58f) - transform.position)).normalized;
+                EnemyAttackProjectile.Spawn(transform.position, aim, _phase3Triggered ? 16.0f : 14.2f, maxRange: 24.0f).MarkGarnet();
+                if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayEnemyFire(true);
+                yield return new WaitForSeconds(0.16f);
+            }
+
+            _patternCooldown = _phase3Triggered ? 0.68f : (_phase2Triggered ? 0.90f : 1.15f);
+            _isExecutingPattern = false;
+        }
+
+        // NEW PHASE 3 AWAKENING (<= 28% HP): GRAND MARIONETTE FINALE!
+        private IEnumerator PatternPhase3AwakeningRoutine()
+        {
+            _isExecutingPattern = true;
+            yield return BreakFree();
+            if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayEnemyTelegraph(true);
+            if (MagicalGirl2DHud.Instance != null)
+            {
+                MagicalGirl2DHud.Instance.SetObjective("3페이즈 · 풀려난 여왕", "낙하 바늘과 연속 휩쓸기를 피하세요!", Ruby);
+            }
+            if (MagicalGirl2DVfx.Instance != null)
+            {
+                MagicalGirl2DVfx.Instance.SpawnMagicCircle(transform.position, new Color(1f, 0.14f, 0.28f, 1f), 4.6f, 0.55f, -260f);
+                MagicalGirl2DVfx.Instance.SpawnShockwaveRing(transform.position, new Color(1f, 0.86f, 0.30f, 1f), 5.8f, 0.42f);
+            }
+            yield return StartCoroutine(PatternGrandFinaleRainRoutine());
+        }
+
+        // NEW PATTERN 9 (PHASE 3 SIGNATURE!): Crimson Needle Rain from the Moonlit Sky + Cross-Snipe!
+        private IEnumerator PatternGrandFinaleRainRoutine()
+        {
+            _isExecutingPattern = true;
+            if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayEnemyTelegraph(true);
+            yield return new WaitForSeconds(0.38f);
+
+            int totalNeedles = 18;
+            for (int i = 0; i < totalNeedles; i++)
+            {
+                if (_player == null || !_dummy.IsAlive) break;
+                if (_frames != null && _frames.Length >= 5) _sr.sprite = _frames[4];
+                float rx = (i % 3 == 0)
+                    ? Mathf.Clamp(_player.transform.position.x + Random.Range(-1.4f, 1.4f), arenaMinX + 1.5f, arenaMaxX - 1.5f)
+                    : Mathf.Lerp(arenaMinX + 2.0f, arenaMaxX - 2.0f, (i % 6) / 5.0f);
+                float rainZ=bossLaneZs[i%3==0?_player.CurrentDepthLane:(i/2)%3];
+                Vector3 skyOrigin = new Vector3(rx, 14.6f, rainZ);
+                float tilt = Random.Range(-0.22f, 0.22f);
+                Vector2 downDir = new Vector2(tilt, -1.0f).normalized;
+                float impactX = rx + tilt * (skyOrigin.y - helipadFloorY);
+                if (MagicalGirl2DVfx.Instance)
+                    MagicalGirl2DVfx.Instance.SpawnShockwaveRing(new Vector3(impactX,helipadFloorY+.22f,rainZ),
+                        new Color(1,.23f,.09f),.82f,.72f);
+                EnemyAttackProjectile.Spawn(skyOrigin, downDir, speed: 12.6f, maxRange: 18.0f).MarkNeedle();
+                if (i % 3 == 0 && MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayEnemyFire(false);
+                if (i % 4 == 2)
+                {
+                    // Interleave an aimed shot directly from Boss so player must stay mobile!
+                    Vector2 aim = ((Vector2)((_player.transform.position + Vector3.up * 0.58f) - transform.position)).normalized;
+                    EnemyAttackProjectile.Spawn(transform.position, aim, speed: 15.0f, maxRange: 24.0f).MarkGarnet();
+                }
+                yield return new WaitForSeconds(0.11f);
+            }
+
+            _patternCooldown = 0.68f;
             _isExecutingPattern = false;
         }
 
         // PATTERN 2: Sequential Homing Nightmare Needles (rewards wire-swinging!)
         private IEnumerator PatternHomingNeedlesRoutine()
         {
+            castPose = 1;
             _isExecutingPattern = true;
             if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayEnemyTelegraph(false);
             yield return new WaitForSeconds(0.42f);
@@ -522,7 +693,7 @@ namespace MagicalGirl2D
                 Vector3 offset = new Vector3((i % 2 == 0 ? -1.4f : 1.4f), 0.7f - (i % 3) * 0.45f, 0f);
                 Vector3 origin = transform.position + offset;
                 Vector2 dir = ((Vector2)((_player.transform.position + Vector3.up * 0.58f) - origin)).normalized;
-                EnemyAttackProjectile.Spawn(origin, dir, _phase2Triggered ? 14.8f : 13.0f, maxRange: 23.0f);
+                EnemyAttackProjectile.Spawn(origin, dir, _phase2Triggered ? 14.8f : 13.0f, maxRange: 23.0f).MarkGarnet();
                 if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayEnemyFire(false);
                 if (MagicalGirl2DVfx.Instance != null)
                     MagicalGirl2DVfx.Instance.SpawnShockwaveRing(origin, new Color(1f, 0.32f, 0.62f, 1f), 1.3f, 0.16f);
@@ -536,6 +707,8 @@ namespace MagicalGirl2D
         // PATTERN 3: Vertical Crimson Guillotine Light Pillars (forces aerial anchor combat!)
         private IEnumerator PatternGuillotinePillarsRoutine()
         {
+            castPose = 1;
+            Sound(MagicalGirl2DAudio.QueenCue.Curtain);
             EnsureBossOverlays();
             _isExecutingPattern = true;
             if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayEnemyTelegraph(true);
@@ -630,8 +803,10 @@ namespace MagicalGirl2D
         // PATTERN 4: Double Crimson Scissor Dive (2 dashes in Phase 2!)
         private IEnumerator PatternDoubleScissorDiveRoutine()
         {
+            castPose = 1;
+            Sound(MagicalGirl2DAudio.QueenCue.Dive);
             _isExecutingPattern = true;
-            int dashes = _phase2Triggered ? 2 : 1;
+            int dashes = _phase3Triggered ? 3 : 2;
             for (int d = 0; d < dashes; d++)
             {
                 if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayEnemyTelegraph(true);
@@ -661,7 +836,8 @@ namespace MagicalGirl2D
                         _diveTelegraphLr.enabled = true;
                         _diveTelegraphLr.SetPosition(0, new Vector3(startPos.x, startPos.y, startPos.z - 0.06f));
                         _diveTelegraphLr.SetPosition(1, new Vector3(endPos.x, endPos.y, endPos.z - 0.06f));
-                        float w = Mathf.Lerp(0.08f, 0.28f, t / teleDur);
+                        AimShears(endPos-startPos, t/teleDur);
+                        float w = Mathf.Lerp(0.08f, 0.22f, t / teleDur);
                         _diveTelegraphLr.startWidth = w;
                         _diveTelegraphLr.endWidth = w;
                     }
@@ -677,6 +853,7 @@ namespace MagicalGirl2D
                         new Color(1f, 0.22f, 0.36f, 1f), 0.34f, 0.26f);
                 }
 
+                QueenBurst(startPos);
                 float diveDur = 0.30f;
                 t = 0f;
                 bool hitChecked = false;
@@ -685,6 +862,7 @@ namespace MagicalGirl2D
                     t += Time.deltaTime;
                     float u = Mathf.Clamp01(t / diveDur);
                     transform.position = Vector3.Lerp(startPos, endPos, u * u);
+                    bladeAngle=36*(1-Mathf.SmoothStep(0,1,u*1.6f));
                     if (!hitChecked && _player != null && _player.IsAlive)
                     {
                         Vector3 pCtr = _player.transform.position + Vector3.up * 0.58f;
@@ -700,6 +878,7 @@ namespace MagicalGirl2D
                 }
             }
 
+            bladeAngle=-1;
             _patternCooldown = _phase2Triggered ? 1.25f : 1.70f;
             _isExecutingPattern = false;
         }
@@ -708,6 +887,7 @@ namespace MagicalGirl2D
         // In Phase 2 (2.5D): Boss shifts to FRONT Lane (Z=0.1) — weaving behind her with [W] to BACK Lane shatters her Front Shield!
         private IEnumerator PatternShieldAndSummonRoutine()
         {
+            castPose = 1;
             _isExecutingPattern = true;
             _isShielded = true;
             if (_phase2Triggered)
@@ -720,9 +900,9 @@ namespace MagicalGirl2D
             if (MagicalGirl2DHud.Instance != null)
             {
                 if (_phase2Triggered)
-                    MagicalGirl2DHud.Instance.SetObjective("FRONT AEGIS SHIELD!!", "[W] 뒤쪽 레인으로 돌아가 보스 등 뒤 공격 (또는 경량 적 투척)으로 실드 파괴!", new Color(1.0f, 0.46f, 0.92f, 1f));
+                    MagicalGirl2DHud.Instance.SetObjective("정면 방어막", "[W]로 뒤로 돌아 공격하거나 인형을 던지세요!", new Color(1.0f, 0.46f, 0.92f, 1f));
                 else
-                    MagicalGirl2DHud.Instance.SetObjective("BOSS BARRIER ACTIVE!", "소환된 경량 적을 [U/우클릭] 포획→보스에게 투척해 실드 파괴!", new Color(0.45f, 0.96f, 1f, 1f));
+                    MagicalGirl2DHud.Instance.SetObjective("여왕의 방어막", "[U / 우클릭]으로 작은 인형을 잡아 여왕에게 던지세요!", new Color(0.45f, 0.96f, 1f, 1f));
             }
 
             PruneDeadWisps();
@@ -748,8 +928,8 @@ namespace MagicalGirl2D
             if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayEnemyFire(true);
             if (MagicalGirl2DHud.Instance != null)
             {
-                MagicalGirl2DHud.Instance.SetObjective("PHASE 2 · 2.5D DIMENSION SHIFT!!", "[W/S] 3레인 회피 & 등 뒤(BACK) 우회로 정면 실드 파훼!", new Color(1f, 0.32f, 0.78f, 1f));
-                MagicalGirl2DHud.Instance.TriggerCutIn("PHASE 2 · 2.5D DIMENSION!!", "헬리패드 3레인 차원 확장! [W/S] 앞뒤 회피 & 뒤치기 개방!", null, new Color(1f, 0.26f, 0.68f, 1f), 1.10f);
+                MagicalGirl2DHud.Instance.SetObjective("2페이즈 · 금이 간 가면", "[W/S]로 뒤쪽 레인에 들어가 방어막을 깨세요!", Ruby);
+                MagicalGirl2DHud.Instance.TriggerCutIn("금이 간 가면", "「감히, 내 무대에 흠집을 내다니…」", null, Ruby, 1.10f);
             }
             if (MagicalGirl2DVfx.Instance != null)
             {
@@ -757,13 +937,15 @@ namespace MagicalGirl2D
                 MagicalGirl2DVfx.Instance.SpawnShockwaveRing(transform.position, new Color(1f, 0.20f, 0.36f, 1f), 5.2f, 0.40f);
             }
 
+            Sound(MagicalGirl2DAudio.QueenCue.Whisper);
+            yield return new WaitForSeconds(1.3f);
             for (int ring = 0; ring < 2; ring++)
             {
                 float offset = ring * 15f;
                 for (int k = 0; k < 12; k++)
                 {
                     float rad = (offset + k * 30f) * Mathf.Deg2Rad;
-                    EnemyAttackProjectile.Spawn(transform.position, new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)), 9.6f + ring * 1.4f, maxRange: 22.0f);
+                    EnemyAttackProjectile.Spawn(transform.position, new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)), 9.6f + ring * 1.4f, maxRange: 22.0f).MarkGarnet();
                 }
                 if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayEnemyFire(false);
                 yield return new WaitForSeconds(0.32f);
@@ -777,6 +959,8 @@ namespace MagicalGirl2D
         // Telegraphs 2 of 3 Z-lanes across the entire Helipad -> forces exhilarating [W]/[S] depth dodging!
         private IEnumerator PatternDepthLaneSweepRoutine()
         {
+            castPose = 1;
+            Sound(MagicalGirl2DAudio.QueenCue.Curtain);
             EnsureBossOverlays();
             _isExecutingPattern = true;
 
@@ -787,7 +971,8 @@ namespace MagicalGirl2D
                 new[] { 0, 2 }, // Wave 3: MID SAFE
             };
 
-            for (int wave = 0; wave < 2; wave++)
+            int sweepWaves = _phase3Triggered ? 3 : 2;
+            for (int wave = 0; wave < sweepWaves; wave++)
             {
                 if (_player == null || !_dummy.IsAlive) break;
                 int[] danger = safeCycle[(_depthSweepCycle + wave) % safeCycle.Length];
@@ -796,7 +981,7 @@ namespace MagicalGirl2D
                 for (int i = 0; i < danger.Length; i++) _bossDangerLanes[danger[i]] = true;
                 if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayEnemyTelegraph(true);
 
-                float teleDur = wave == 0 ? 1.05f : 0.86f;
+                float teleDur = _phase3Triggered ? (wave == 0 ? 0.9f : 0.76f) : (wave == 0 ? 0.98f : 0.84f);
                 float t = 0f;
                 while (t < teleDur)
                 {
@@ -844,6 +1029,11 @@ namespace MagicalGirl2D
                     for (int i = 0; i < danger.Length; i++)
                     {
                         int ln = danger[i];
+                        for(int j=0;j<2;j++)
+                        {
+                            float rake=(fromRight?1:-1)*(8+12*Mathf.Sin(u*12));
+                            sweepBlades[ln,j].localRotation=Quaternion.Euler(0,0,(j==0?1:-1)*(90+rake));
+                        }
                         if (_bossSweeperWalls[ln] != null)
                             _bossSweeperWalls[ln].transform.position = new Vector3(wx, helipadFloorY + 2.8f, bossLaneZs[ln]);
 
@@ -866,11 +1056,11 @@ namespace MagicalGirl2D
                     yield return null;
                 }
                 ClearBossDangerLanes();
-                if (wave == 0) yield return new WaitForSeconds(0.28f);
+                if (wave < sweepWaves - 1) yield return new WaitForSeconds(_phase3Triggered ? 0.18f : 0.24f);
             }
 
             _depthSweepCycle++;
-            _patternCooldown = 1.25f;
+            _patternCooldown = _phase3Triggered ? 0.78f : 1.02f;
             _isExecutingPattern = false;
         }
 

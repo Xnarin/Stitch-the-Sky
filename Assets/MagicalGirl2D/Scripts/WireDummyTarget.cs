@@ -20,6 +20,7 @@ namespace MagicalGirl2D
         public bool suppressOverheadHpBar = false;
         [Tooltip("Optional custom Z-depth targeting tolerance. <= 0 uses default 2.6m.")]
         public float customMaxTargetZDiff = 0f;
+        public bool ExternalMotion { get; set; }
         public System.Func<int, bool, int> CustomDamageModifier; // (rawDmg, isFinisher) -> modifiedDmg (used by NightmareBoss!)
         [SerializeField] private float respawnDelay = 4.2f;
         [SerializeField] private Vector2 centerOffset = new Vector2(0f, 0.56f);
@@ -297,6 +298,7 @@ namespace MagicalGirl2D
 
             int actualDmg = isFinisher ? Mathf.Max(2, damage) : damage;
             if (CustomDamageModifier != null) actualDmg = CustomDamageModifier(actualDmg, isFinisher);
+            if (actualDmg <= 0) return false;
             _currentHp = Mathf.Max(0, _currentHp - actualDmg);
             UpdateHpPips();
 
@@ -728,7 +730,7 @@ namespace MagicalGirl2D
                 _velocity = Vector3.Lerp(_velocity, Vector3.zero, Time.deltaTime * 7.5f);
             }
 
-            if (!_isBound)
+            if (!_isBound && !ExternalMotion)
             {
                 if (_returnTimer > 0f)
                 {

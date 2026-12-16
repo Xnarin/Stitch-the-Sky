@@ -73,6 +73,8 @@ namespace MagicalGirl2D
         private Rigidbody2D _targetRb;
         private AlleyDepthZone[] _alleys;
 
+        public Transform EmpressFocus { get; set; }
+        float theatreZoom, arenaPullback;
         private Vector3 _focusPos;
         private Vector3 _focusVel;
         private Vector2 _currentLookAhead2D;
@@ -354,6 +356,18 @@ namespace MagicalGirl2D
             _currentLookAhead2D = Vector2.Lerp(_currentLookAhead2D, desiredLead, dt * lookAheadSmooth);
 
             Vector3 desiredFocus = ComputeDesiredFocus(_currentLookAhead2D, orbitBlend);
+            theatreZoom = Mathf.MoveTowards(theatreZoom, EmpressFocus ? 1 : 0, dt*2.6f);
+            var boss=Stage1Director.Instance ? Stage1Director.Instance.BossRef : null;
+            float separation=0;
+            if (EmpressFocus) desiredFocus = EmpressFocus.position + Vector3.up*.22f;
+            else if(boss && boss.IsActive && target)
+            {
+                float dx=boss.transform.position.x-target.position.x;
+                separation=Mathf.InverseLerp(3,16,Mathf.Abs(dx));
+                desiredFocus.x=Mathf.Lerp(desiredFocus.x,target.position.x+dx*.48f,Mathf.Clamp01(separation*2));
+                desiredFocus.y=Mathf.Lerp(desiredFocus.y,Mathf.Max(desiredFocus.y,7.35f),separation);
+            }
+            arenaPullback=Mathf.MoveTowards(arenaPullback,separation,dt*1.8f);
             float followSpeedMul = _ctxRicochetSlowMo ? 0.55f : 1.0f;
             float fx = Mathf.SmoothDamp(_focusPos.x, desiredFocus.x, ref _focusVel.x, smoothTimeX * followSpeedMul, Mathf.Infinity, dt);
             float fy = Mathf.SmoothDamp(_focusPos.y, desiredFocus.y, ref _focusVel.y, smoothTimeY * followSpeedMul, Mathf.Infinity, dt);
@@ -398,6 +412,7 @@ namespace MagicalGirl2D
         private void ApplyCameraTransform()
         {
             float effectiveDist = Mathf.Max(5.0f, _currentDistance + _actionDistOffset + _zoomPunchOffset + _ultimateCurrentDist);
+            effectiveDist *= 1 - .09f * theatreZoom + .87f * arenaPullback;
             if (_cam != null)
             {
                 if (_isPerspective)

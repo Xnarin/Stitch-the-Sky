@@ -91,6 +91,7 @@ namespace MagicalGirl2D
             if (_glowLight != null) _glowLight.enabled = false;
 
             _player.HealPlayer(healAmount);
+            if (MagicalGirl2DVfx.Instance) MagicalGirl2DVfx.Instance.Restore(_player.transform.position+Vector3.up*.65f);
 
             if (MagicalGirl2DAudio.Instance != null) MagicalGirl2DAudio.Instance.PlayHealPotion();
             if (MagicalGirl2DVfx.Instance != null)

@@ -33,6 +33,7 @@ namespace MagicalGirl2D
 
         private void Start()
         {
+            gameObject.AddComponent<CityLights>();
             SetupUrpPostProcessing();
             SpawnAmbientMotes();
         }
@@ -75,7 +76,7 @@ namespace MagicalGirl2D
             vig.intensity.Override(vignetteIntensity);
             vig.smoothness.Override(0.42f);
 
-            var colorAdj = _runtimeProfile.Add<ColorAdjustments>(true);
+            colorAdj = _runtimeProfile.Add<ColorAdjustments>(true);
             colorAdj.contrast.Override(12f);
             colorAdj.saturation.Override(10f);
 
@@ -127,8 +128,17 @@ namespace MagicalGirl2D
             }
         }
 
+        ColorAdjustments colorAdj;
+        float dodgeFlash;
+        public void DodgeFlash() => dodgeFlash = .14f;
+
         private void Update()
         {
+            if (dodgeFlash > 0 && colorAdj != null)
+            {
+                dodgeFlash = Mathf.Max(0,dodgeFlash-Time.unscaledDeltaTime);
+                colorAdj.saturation.Override(Mathf.Lerp(10,-100,dodgeFlash/.08f));
+            }
             if (_motes == null) return;
             float t = Time.time;
             float camYaw = Camera.main != null ? Camera.main.transform.eulerAngles.y : 0f;
