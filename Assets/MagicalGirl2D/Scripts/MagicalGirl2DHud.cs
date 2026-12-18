@@ -1417,50 +1417,36 @@ namespace MagicalGirl2D
             var rt = go.GetComponent<RectTransform>();
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
             rt.pivot = new Vector2(0.5f, 1f);
-            rt.anchoredPosition = new Vector2(0f, -16f);
-            rt.sizeDelta = new Vector2(680f, 74f);
+            rt.anchoredPosition = new Vector2(0f, -20f);
+            rt.sizeDelta = new Vector2(680f, 76f);
             _objGroup = go.AddComponent<CanvasGroup>();
 
-            // Solid high-contrast outer shadow frame so bright city windows NEVER wash out text!
-            var outer = go.AddComponent<Image>();
-            outer.sprite = _whiteSpr;
-            outer.color = new Color(0.02f, 0.02f, 0.07f, 0.96f);
-            outer.raycastTarget = false;
+            var bg = go.AddComponent<Image>();
+            bg.sprite = _gradCenterFadeSpr;
+            bg.color = new Color(0.04f, 0.04f, 0.13f, 0.78f);
+            bg.raycastTarget = false;
 
-            // Crisp 2px glowing neon border tinted dynamically by SetObjective accent color!
-            var rim = CreateUiObject("ObjectiveNeonRim", rt);
-            var rRt = rim.GetComponent<RectTransform>();
-            rRt.anchorMin = Vector2.zero; rRt.anchorMax = Vector2.one;
-            rRt.offsetMin = new Vector2(2f, 2f); rRt.offsetMax = new Vector2(-2f, -2f);
-            _objTopLine = rim.AddComponent<Image>();
-            _objTopLine.sprite = _whiteSpr;
-            _objTopLine.color = new Color(0.24f, 0.94f, 1f, 0.92f);
+            var line = CreateUiObject("TopAccentLine", rt);
+            var lRt = line.GetComponent<RectTransform>();
+            lRt.anchorMin = new Vector2(0.10f, 1f); lRt.anchorMax = new Vector2(0.90f, 1f);
+            lRt.pivot = new Vector2(0.5f, 1f); lRt.sizeDelta = new Vector2(0f, 2.5f);
+            _objTopLine = line.AddComponent<Image>();
+            _objTopLine.sprite = _gradCenterFadeSpr;
             _objTopLine.raycastTarget = false;
 
-            // Deep opaque midnight-indigo backing plate for razor-sharp text contrast
-            var inner = CreateUiObject("ObjectiveInnerBg", rt);
-            var inRt = inner.GetComponent<RectTransform>();
-            inRt.anchorMin = Vector2.zero; inRt.anchorMax = Vector2.one;
-            inRt.offsetMin = new Vector2(4.5f, 4.5f); inRt.offsetMax = new Vector2(-4.5f, -4.5f);
-            var inImg = inner.AddComponent<Image>();
-            inImg.sprite = _whiteSpr;
-            inImg.color = new Color(0.04f, 0.06f, 0.16f, 0.95f);
-            inImg.raycastTarget = false;
-
-            _objTitleTxt = CreateOutlinedText(rt, "ObjTitle", "", 20, TextAnchor.MiddleCenter, new Color(0.45f, 0.96f, 1f));
+            _objTitleTxt = CreateOutlinedText(rt, "ObjTitle", "", 22, TextAnchor.MiddleCenter, new Color(0.45f, 0.94f, 1f));
             _objTitleTxt.fontStyle = FontStyle.Bold;
-            _objTitleTxt.rectTransform.anchorMin = new Vector2(0.03f, 0.46f);
-            _objTitleTxt.rectTransform.anchorMax = new Vector2(0.97f, 0.93f);
+            _objTitleTxt.rectTransform.anchorMin = new Vector2(0.04f, 0.44f);
+            _objTitleTxt.rectTransform.anchorMax = new Vector2(0.96f, 0.94f);
             _objTitleTxt.rectTransform.offsetMin = _objTitleTxt.rectTransform.offsetMax = Vector2.zero;
 
-            _objSubTxt = CreateOutlinedText(rt, "ObjSub", "", 16, TextAnchor.MiddleCenter, Color.white);
+            _objSubTxt = CreateOutlinedText(rt, "ObjSub", "", 16, TextAnchor.MiddleCenter, new Color(0.92f, 0.95f, 1f, 0.92f));
             _objSubTxt.resizeTextForBestFit = true;
             _objSubTxt.resizeTextMinSize = 13;
             _objSubTxt.resizeTextMaxSize = 16;
             _objSubTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
-            _objSubTxt.fontStyle = FontStyle.Bold;
-            _objSubTxt.rectTransform.anchorMin = new Vector2(0.03f, 0.08f);
-            _objSubTxt.rectTransform.anchorMax = new Vector2(0.97f, 0.48f);
+            _objSubTxt.rectTransform.anchorMin = new Vector2(0.04f, 0.06f);
+            _objSubTxt.rectTransform.anchorMax = new Vector2(0.96f, 0.46f);
             _objSubTxt.rectTransform.offsetMin = _objSubTxt.rectTransform.offsetMax = Vector2.zero;
 
             go.SetActive(false);
