@@ -563,46 +563,6 @@
       text-decoration: underline;
     }
 
-    /* Discreet Floating Fullscreen Button (shown in Embed Mode) */
-    #btn-embed-fs {
-      display: none;
-      position: absolute;
-      top: calc(7.8% + 6px);
-      right: 1.35%;
-      z-index: 20;
-      align-items: center;
-      gap: 6px;
-      padding: 5px 8px;
-      font-family: "Galmuri11", monospace;
-      font-size: 11px;
-      color: var(--cyan);
-      background: rgba(10, 8, 28, 0.72);
-      border: 2px solid rgba(0, 245, 255, 0.65);
-      box-shadow: 0 0 0 2px rgba(5, 3, 14, 0.85);
-      cursor: pointer;
-      opacity: 0.38;
-      transition: opacity 0.14s ease, background 0.14s ease, transform 0.08s ease;
-      user-select: none;
-    }
-
-    #btn-embed-fs .fs-label {
-      display: none;
-    }
-
-    #btn-embed-fs:hover,
-    #btn-embed-fs:focus-visible {
-      opacity: 1;
-      background: rgba(18, 14, 46, 0.94);
-      border-color: var(--cyan);
-      color: #ffffff;
-      box-shadow: 0 0 0 2px #05030e, 0 0 12px rgba(0, 245, 255, 0.55);
-      outline: none;
-    }
-
-    #btn-embed-fs:hover .fs-label {
-      display: inline;
-    }
-
     /* Borderless Full-Viewport Embed Mode (auto-enabled inside iframes like game.saaskr.com) */
     html.embed-mode,
     html.embed-mode body {
@@ -666,10 +626,6 @@
       width: 100%;
       height: 100%;
     }
-
-    html.embed-mode #btn-embed-fs {
-      display: inline-flex;
-    }
   </style>
 </head>
 <body>
@@ -701,9 +657,6 @@
     <main class="stage-window px-window">
       <div class="stage-viewport">
         <canvas id="unity-canvas" tabindex="0"></canvas>
-        <button id="btn-embed-fs" type="button" title="전체화면 전환 (Alt+Enter)">
-          <span class="fs-icon">⛶</span><span class="fs-label">전체화면</span>
-        </button>
 
         <div id="loading-overlay">
           <img class="loader-logo" src="logo_pixel.png?v=stage1-v130-empress" alt="STITCH THE SKY" />
@@ -1028,45 +981,9 @@
       const loaderPhase = document.getElementById("loader-phase");
       const errorBanner = document.getElementById("error-banner");
       const fullscreenBtn = document.getElementById("btn-fullscreen");
-      const embedFsBtn = document.getElementById("btn-embed-fs");
-      const stageViewport = document.querySelector(".stage-viewport");
       const focusState = document.getElementById("focus-state");
 
       let unityInstanceRef = null;
-
-      function toggleFullscreen() {
-        const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
-        if (fsEl) {
-          if (document.exitFullscreen) document.exitFullscreen();
-          else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
-          return;
-        }
-        if (document.documentElement.classList.contains("embed-mode") && stageViewport) {
-          if (stageViewport.requestFullscreen) {
-            stageViewport.requestFullscreen().catch(function () {
-              if (unityInstanceRef) unityInstanceRef.SetFullscreen(1);
-            });
-            return;
-          } else if (stageViewport.webkitRequestFullscreen) {
-            stageViewport.webkitRequestFullscreen();
-            return;
-          }
-        }
-        if (unityInstanceRef) unityInstanceRef.SetFullscreen(1);
-        else if (canvas.requestFullscreen) canvas.requestFullscreen();
-      }
-
-      function syncFsButton() {
-        if (!embedFsBtn) return;
-        const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
-        const iconEl = embedFsBtn.querySelector(".fs-icon");
-        const labelEl = embedFsBtn.querySelector(".fs-label");
-        if (iconEl) iconEl.textContent = isFs ? "🗗" : "⛶";
-        if (labelEl) labelEl.textContent = isFs ? "창모드" : "전체화면";
-      }
-
-      document.addEventListener("fullscreenchange", syncFsButton);
-      document.addEventListener("webkitfullscreenchange", syncFsButton);
 
       canvas.addEventListener("contextmenu", function (e) { e.preventDefault(); });
       canvas.addEventListener("pointerdown", function () {
@@ -1083,11 +1000,6 @@
         }
       });
       window.addEventListener("keydown", function (e) {
-        if (e.altKey && e.code === "Enter") {
-          e.preventDefault();
-          toggleFullscreen();
-          return;
-        }
         if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].indexOf(e.code) !== -1) {
           if (document.activeElement === canvas || document.activeElement === document.body) {
             e.preventDefault();
@@ -1095,12 +1007,10 @@
         }
       }, { passive: false });
 
-      if (fullscreenBtn) fullscreenBtn.addEventListener("click", toggleFullscreen);
-      if (embedFsBtn) {
-        embedFsBtn.addEventListener("click", function (e) {
-          e.stopPropagation();
-          toggleFullscreen();
-          canvas.focus();
+      if (fullscreenBtn) {
+        fullscreenBtn.addEventListener("click", function () {
+          if (unityInstanceRef) unityInstanceRef.SetFullscreen(1);
+          else if (canvas.requestFullscreen) canvas.requestFullscreen();
         });
       }
 
